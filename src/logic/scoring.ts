@@ -115,7 +115,7 @@ export const calculateScore = (
 // Menzen-Ron: +10
 // Tsumo: +2
 // Pair/Triplets checks...
-export const estimateFu = (hand: any[], melds: any[], isRon: boolean, isMenzen: boolean): number => {
+export const estimateFu = (_hand: any[], _melds: any[], isRon: boolean, isMenzen: boolean): number => {
   let fu = 20; // Base
 
   if (isRon && isMenzen) fu += 10;

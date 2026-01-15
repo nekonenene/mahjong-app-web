@@ -2,9 +2,10 @@ import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import type { Tile as TileType, GameState, Player, GameMode } from './types/mahjong';
 import { createWall, shuffleWall, sortHand, checkWin, canPon, canChi, canKan, canRon, getChiCombinations, canRiichi, checkTenpai, getWinningStructure } from './logic/engine';
-import { evaluateYaku, type YakuResult } from './logic/yaku';
+import { evaluateYaku } from './logic/yaku';
 import { calculateScore, estimateFu } from './logic/scoring';
 import { getDiscardTile } from './logic/ai';
+import { advanceRound } from './logic/gameLoop';
 import { soundManager } from './logic/audio';
 import Tile from './components/Tile';
 import TitleScreen from './components/TitleScreen';
@@ -56,6 +57,9 @@ const App: React.FC = () => {
       scoreBreakdown: null,
       gameMode: mode,
       currentRound: 1,
+      roundWind: 'east',
+      honba: 0,
+      riichiSticks: 0,
       turnState: 'discarding',
       doraIndicators: [doraIndicator],
       pendingAction: null
@@ -76,6 +80,104 @@ const App: React.FC = () => {
 
   const getWindName = (windIndex: number) => {
     return ['東', '南', '西', '北'][windIndex];
+  };
+
+  const getWindChar = (w: 'east' | 'south') => w === 'east' ? '東' : '南';
+
+  const handleNextHand = () => {
+    if (!gameState) return;
+
+    // 1. Determine Result Type from current state
+    // We need to know who won (if any) and who is Dealer.
+    // gameState.winner is set if Win.
+    // If winner is null, it's a Draw.
+
+    // Check if Draw
+    const isDraw = gameState.winner === null;
+    let isDealerWin = false;
+    let tenpaiList = [false, false, false, false];
+
+    if (isDraw) {
+      // Re-calculate tenpai status for next round logic?
+      // Or did we save it? We saved payments.
+      // We can infer Tenpai from payments?
+      // If payment > 0, Tenpai. If < 0, Noten.
+      // If 0, could be all tenpai or all noten.
+      // We should probably store tenpai status in state?
+      // For MVP: Re-check tenpai based on hands.
+      tenpaiList = gameState.players.map(p => checkTenpai(p.hand));
+    } else {
+      if (gameState.winner?.isDealer) isDealerWin = true;
+    }
+
+    const nextLogic = advanceRound(gameState, {
+      winner: gameState.winner,
+      isDealerWin,
+      isDraw,
+      tenpaiList
+    });
+
+    if (nextLogic.shouldEndGame) {
+      // Show Game Over Logic (Not implemented UI yet, just alert or reset)
+      alert("Game Over! Returning to Title.");
+      initGame();
+      return;
+    }
+
+    // Setup Next Round
+    startNextRound(nextLogic);
+  };
+
+  const startNextRound = (nextLogic: any) => {
+    if (!gameState) return;
+
+    // New Wall
+    const wall = shuffleWall(createWall());
+
+    // Rotate Dealer
+    // We need to update Players: isDealer flag.
+    const newPlayers = gameState.players.map((p, i) => ({
+      ...p,
+      isDealer: i === nextLogic.dealerIndex,
+      hand: [] as TileType[],
+      discards: [] as TileType[],
+      melds: [] as any[], // Simplified for now or properly typed if Meld imported
+      isRiichi: false,
+      isDoubleRiichi: false,
+      riichiDiscardIndex: null
+    }));
+
+    // Deal
+    let currentWall = [...wall];
+    newPlayers.forEach(p => {
+      p.hand = sortHand(currentWall.splice(0, 13));
+    });
+    // Dealer Draw
+    newPlayers[nextLogic.dealerIndex].hand = [...newPlayers[nextLogic.dealerIndex].hand, currentWall.shift()!];
+
+    // Dora
+    const doraIndicator = currentWall.shift()!;
+
+    setGameState({
+      ...gameState,
+      wall: currentWall,
+      players: newPlayers,
+      currentPlayerIndex: nextLogic.dealerIndex,
+      turnCount: 0,
+      lastDiscardedTile: null,
+      gameStatus: 'playing',
+      winner: null,
+      winningHand: null,
+      yakuResult: null,
+      scoreBreakdown: null,
+      currentRound: nextLogic.currentRound,
+      roundWind: nextLogic.roundWind,
+      honba: nextLogic.honba,
+      riichiSticks: nextLogic.riichiSticks,
+      turnState: 'discarding',
+      doraIndicators: [doraIndicator],
+      pendingAction: null
+    });
   };
 
   // Riichi Auto-Turn Handling (Human)
@@ -644,8 +746,8 @@ const App: React.FC = () => {
             >
               {gameState.winningHand?.map(t => <Tile key={t.id} tile={t} />)}
             </motion.div>
-            <button className="btn-primary" onClick={initGame}>
-              Back to Menu
+            <button className="btn-primary" onClick={handleNextHand}>
+              Next Hand
             </button>
           </motion.div>
         )}
@@ -662,7 +764,8 @@ const App: React.FC = () => {
         {/* Center Info Panel */}
         <div className="info-panel">
           <div style={{ color: '#aaa', fontSize: '0.8rem', letterSpacing: 1, marginBottom: 5 }}>
-            {gameState.gameMode === 'east' ? 'EAST ROUND' : 'SOUTH ROUND'} {gameState.currentRound}
+            {getWindChar(gameState.roundWind)} {gameState.currentRound}局 <span style={{ color: '#fff', marginLeft: 8 }}>{gameState.honba}本場</span>
+            {gameState.riichiSticks > 0 && <span style={{ color: '#ff5252', marginLeft: 8 }}>📏{gameState.riichiSticks}</span>}
           </div>
           <div style={{ fontSize: '1.2rem', fontWeight: 'bold', color: '#fff', marginBottom: 15, borderBottom: '1px solid #444', paddingBottom: 5, width: '80%', textAlign: 'center' }}>
             {gameState.wall.length} Tiles
@@ -761,7 +864,7 @@ const App: React.FC = () => {
             display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 3, width: 216,
             justifyItems: 'center'
           }}>
-            {gameState.players[1].discards.map((t, i) => (
+            {gameState.players[1].discards.map((t) => (
               <div key={t.id} style={{ position: 'relative', width: 34, height: 46 }}>
                 <div style={{ transform: 'scale(0.65)', transformOrigin: 'top left' }}>
                   <Tile tile={t} />
@@ -779,7 +882,7 @@ const App: React.FC = () => {
             display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 3, width: 216,
             justifyItems: 'center'
           }}>
-            {gameState.players[2].discards.map((t, i) => (
+            {gameState.players[2].discards.map((t) => (
               <div key={t.id} style={{ position: 'relative', width: 34, height: 46 }}>
                 <div style={{ transform: 'scale(0.65)', transformOrigin: 'top left' }}>
                   <Tile tile={t} />
@@ -801,7 +904,7 @@ const App: React.FC = () => {
             display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 3, width: 216,
             justifyItems: 'center'
           }}>
-            {gameState.players[3].discards.map((t, i) => (
+            {gameState.players[3].discards.map((t) => (
               <div key={t.id} style={{ position: 'relative', width: 34, height: 46 }}>
                 <div style={{ transform: 'scale(0.65)', transformOrigin: 'top left' }}>
                   <Tile tile={t} />

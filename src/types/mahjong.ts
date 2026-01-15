@@ -53,6 +53,9 @@ export interface GameState {
   // New Fields
   gameMode: GameMode;
   currentRound: number; // 1 = East 1, 2 = East 2, etc.
+  roundWind: 'east' | 'south'; // Prevailing Wind
+  honba: number;       // Number of repeat counters (300 pts)
+  riichiSticks: number; // Number of Riichi sticks on table (1000 pts)
   turnState: TurnState;
   doraIndicators: Tile[]; // Tiles revealed in the dead wall to indicate Dora (Next value is Dora)
   pendingAction: {
