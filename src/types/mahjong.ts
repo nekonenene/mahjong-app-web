@@ -36,7 +36,7 @@ export interface Player {
 }
 
 export type GameMode = 'east' | 'south'; // Tonpuusen (East only) or Hanchan (South)
-export type TurnState = 'drawing' | 'discarding' | 'interrupt_check';
+export type TurnState = 'drawing' | 'discarding' | 'interrupt_check' | 'riichi_declaring';
 
 export interface GameState {
   wall: Tile[];

@@ -234,8 +234,10 @@ const App: React.FC = () => {
 
       // Check if Human (Player 0) can call on this discard
       const humanHand = prev.players[0].hand;
-      const canPonVal = canPon(humanHand, discardTile);
-      const canKanVal = canKan(humanHand, discardTile);
+      const isRiichi = prev.players[0].isRiichi;
+
+      const canPonVal = !isRiichi && canPon(humanHand, discardTile);
+      const canKanVal = !isRiichi && canKan(humanHand, discardTile);
       // Check Structure & Furiten first
       let canRonVal = canRon(humanHand, discardTile, prev.players[0].melds, prev.players[0].discards);
 
@@ -264,7 +266,7 @@ const App: React.FC = () => {
       }
 
       // Chi only possible if discarder is Player 4 (Left of Player 0)
-      const canChiVal = (cpuIndex === 3) && canChi(humanHand, discardTile);
+      const canChiVal = !isRiichi && (cpuIndex === 3) && canChi(humanHand, discardTile);
 
       if (canPonVal || canKanVal || canRonVal || canChiVal) {
         return {
@@ -391,6 +393,26 @@ const App: React.FC = () => {
 
     soundManager.playTileClick();
 
+    // Check Riichi Declaration
+    let newRiichiSticks = gameState.riichiSticks;
+
+    if (gameState.turnState === 'riichi_declaring') {
+      const handAfterDiscard = currentPlayer.hand.filter(t => t.id !== tileId);
+      if (!checkTenpai(handAfterDiscard, currentPlayer.melds)) {
+        // Can add UI feedback here (e.g. toast). For now just ignore invalid click.
+        console.warn("Invalid Riichi discard: Must maintain Tenpai.");
+        return;
+      }
+
+      // Valid Declaration
+      const isFirstTurn = currentPlayer.discards.length === 0;
+      const noMeldsOnTable = gameState.players.every(p => p.melds.length === 0);
+      currentPlayer.isRiichi = true;
+      currentPlayer.isDoubleRiichi = isFirstTurn && noMeldsOnTable;
+      currentPlayer.score -= 1000;
+      newRiichiSticks += 1;
+    }
+
     // Remove from hand, add to discards
     currentPlayer.hand = sortHand(currentPlayer.hand.filter(t => t.id !== tileId));
     currentPlayer.discards.push(tileToDiscard);
@@ -407,6 +429,7 @@ const App: React.FC = () => {
     const nextState = {
       ...gameState,
       players: newPlayers,
+      riichiSticks: newRiichiSticks,
       lastDiscardedTile: tileToDiscard,
       turnState: 'interrupt_check' as const
     };
@@ -507,21 +530,9 @@ const App: React.FC = () => {
     const me = gameState.players[0];
     if (me.score < 1000) return;
 
-    // Double Riichi Check: First turn (no discards by me) + No melds on table
-    const isFirstTurn = me.discards.length === 0;
-    const noMeldsOnTable = gameState.players.every(p => p.melds.length === 0);
-    const isDouble = isFirstTurn && noMeldsOnTable;
-
-    const newPlayers = [...gameState.players];
-    newPlayers[0] = { ...me, isRiichi: true, isDoubleRiichi: isDouble, score: me.score - 1000 };
-
-    // In a real game, you declare Riichi THEN discard.
-    // Here, we just set the status. The UI should force the player to discard properly (and only valid ones? - MVP: Just set status)
-    // Actually, after declaring Riichi, you MUST discard a tile that maintains Tenpai. 
-    // For MVP: Just set flag, deduct score, play sound.
-
-    // soundManager.playCall('riichi'); // TODO: Add sound
-    setGameState(prev => prev ? { ...prev, players: newPlayers } : null);
+    // Enter Riichi Declaration Mode
+    // Player must select a tile to discard to confirm Riichi.
+    setGameState(prev => prev ? { ...prev, turnState: 'riichi_declaring' } : null);
   };
 
   const handleNaki = (action: 'ron' | 'pon' | 'chi' | 'kan' | 'skip', selectedChiCombo?: TileType[]) => {
@@ -966,6 +977,24 @@ const App: React.FC = () => {
               >
                 RIICHI
               </button>
+            )}
+
+            {gameState.currentPlayerIndex === 0 && gameState.turnState === 'riichi_declaring' && (
+              <div style={{ position: 'absolute', top: -180, left: '50%', transform: 'translateX(-50%)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10, zIndex: 50 }}>
+                <div style={{ background: 'rgba(0,0,0,0.8)', padding: '5px 10px', borderRadius: 4, color: '#fff', fontSize: '0.9rem' }}>
+                  Select tile to discard
+                </div>
+                <button
+                  onClick={() => setGameState(prev => prev ? { ...prev, turnState: 'discarding' } : null)}
+                  style={{
+                    background: '#9e9e9e', color: 'white', border: '2px solid #fff',
+                    padding: '5px 20px', borderRadius: 20, fontSize: '1.2rem', fontWeight: 'bold', cursor: 'pointer',
+                    boxShadow: '0 0 10px rgba(0,0,0,0.5)'
+                  }}
+                >
+                  CANCEL
+                </button>
+              </div>
             )}
 
             {gameState.currentPlayerIndex === 0 && checkWin(gameState.players[0].hand, gameState.players[0].melds) && (
