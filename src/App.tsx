@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import type { Tile as TileType, GameState, Player, GameMode } from './types/mahjong';
-import { createWall, shuffleWall, sortHand, checkWin, canPon, canChi, canKan, canRon, getChiCombinations, canRiichi } from './logic/engine';
+import { createWall, shuffleWall, sortHand, checkWin, canPon, canChi, canKan, canRon, getChiCombinations, canRiichi, checkTenpai } from './logic/engine';
 import { evaluateYaku, type YakuResult } from './logic/yaku';
 import { calculateScore, estimateFu } from './logic/scoring';
 import { getDiscardTile } from './logic/ai';
@@ -161,7 +161,59 @@ const App: React.FC = () => {
 
     // Draw for next player
     if (state.wall.length === 0) {
-      return { ...state, gameStatus: 'ended' };
+      // RYUUKYOKU (Draw) Logic
+      // 1. Check Tenpai for all
+      const tenpaiStatus = state.players.map(p => {
+        // Check if hand (13 tiles or 13+open) is Tenpai
+        // logic/engine.ts checkTenpai expects 13 tiles (hand only? or hand+melds?)
+        // checkWin handles melds? No, checkWin is recursive on remaining hand.
+        // Correct usage: checkTenpai(hand) checking if adding 1 tile completes the *structure*.
+        // Melds are already completed sets, so checking remaining hand is sufficient usually.
+        return checkTenpai(p.hand);
+      });
+
+      const tenpaiCount = tenpaiStatus.filter(t => t).length;
+      const notTenpaiCount = 4 - tenpaiCount;
+
+      const payments: { [key: number]: number } = {};
+      let scoreMessage = "Draw (Ryuukyoku)\n";
+
+      if (tenpaiCount > 0 && tenpaiCount < 4) {
+        const pot = 3000;
+        const receive = pot / tenpaiCount;
+        const pay = pot / notTenpaiCount;
+
+        state.players.forEach((_, i) => {
+          if (tenpaiStatus[i]) {
+            payments[i] = receive;
+          } else {
+            payments[i] = -pay;
+          }
+        });
+        scoreMessage += `Tenpai: ${tenpaiCount} players (+${receive} each)\n`;
+      } else {
+        scoreMessage += "No payments (All Tenpai or All Noten)";
+      }
+
+      const newPlayers = state.players.map((p, i) => ({
+        ...p,
+        score: p.score + (payments[i] || 0)
+      }));
+
+      return {
+        ...state,
+        gameStatus: 'ended',
+        players: newPlayers,
+        // We assume "winner" is null for draw, but we might need a way to show result message.
+        // Re-using winner field might be confusing. 
+        // Let's use a special "yakuResult" entry or similar hack, or rely on winner=null but gameStatus=ended.
+        // Updated UI to handle winner=null && gameStatus=ended as Draw.
+        scoreBreakdown: {
+          total: 0,
+          payments,
+          yakuLevel: scoreMessage
+        }
+      };
     }
 
     const newWall = [...state.wall];
@@ -501,13 +553,13 @@ const App: React.FC = () => {
   return (
     <div className="game-container">
       <AnimatePresence>
-        {gameState.winner && (
+        {gameState.gameStatus === 'ended' && (
           <motion.div
             className="overlay"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
           >
-            <h1>{gameState.winner.name} Wins!</h1>
+            <h1>{gameState.winner ? `${gameState.winner.name} Wins!` : 'Ryuukyoku (Draw)'}</h1>
 
             {/* Yaku Display */}
             <div style={{ background: 'rgba(0,0,0,0.5)', padding: 15, borderRadius: 8, marginBottom: 20, minWidth: 200 }}>

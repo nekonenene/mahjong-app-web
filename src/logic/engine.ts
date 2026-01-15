@@ -255,8 +255,33 @@ export const canRiichi = (hand: Tile[], melds: unknown[], score: number): boolea
   for (const tileId of possibleDiscards) {
     const tempHand = hand.filter(t => t.id !== tileId);
     // Does this 13-tile hand have a wait?
-    if (getWaitingTiles(tempHand).length > 0) return true;
+    if (checkTenpai(tempHand)) return true;
   }
 
+  return false;
+};
+
+// Check if a 13-tile hand is Tenpai (1 tile away from win)
+export const checkTenpai = (hand: Tile[]): boolean => {
+  // Optimization: Standard Tenpai check tries adding every possible tile.
+  const suits: TileSuit[] = ['man', 'pin', 'sou', 'wind', 'dragon'];
+
+  // We iterate all possible tiles
+  for (const suit of suits) {
+    let maxVal = 9;
+    if (suit === 'wind') maxVal = 4;
+    if (suit === 'dragon') maxVal = 3;
+
+    for (let v = 1; v <= maxVal; v++) {
+      const testTile: Tile = {
+        id: 'test', suit, value: v,
+        // We don't care about type/dora for checkWin structure
+      };
+
+      // If adding this tile makes a win, then it's Tenpai
+      const testHand = sortHand([...hand, testTile]);
+      if (checkWin(testHand)) return true;
+    }
+  }
   return false;
 };
