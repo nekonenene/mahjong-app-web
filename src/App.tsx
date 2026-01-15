@@ -456,7 +456,7 @@ const App: React.FC = () => {
         {/* Player Hand */}
         <div className="hand-container">
           {gameState.players[0].hand.map((tile, i) => (
-            <div key={tile.id} style={{ margin: i === 13 ? '0 0 0 15px' : '0' }}>
+            <div key={tile.id} style={{ margin: (i === gameState.players[0].hand.length - 1 && gameState.players[0].hand.length % 3 === 2) ? '0 0 0 15px' : '0' }}>
               <Tile
                 tile={tile}
                 onClick={() => handlePlayerDiscard(tile.id)}
