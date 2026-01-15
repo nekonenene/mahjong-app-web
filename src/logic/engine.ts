@@ -1,4 +1,4 @@
-import type { Tile, TileSuit } from '../types/mahjong';
+import type { Tile, TileSuit, Meld } from '../types/mahjong';
 
 export const isTerminalOrHonor = (t: Tile) => {
   return t.suit === 'dragon' || t.suit === 'wind' || t.value === 1 || t.value === 9;
@@ -168,8 +168,9 @@ export const getWinningStructure = (hand: Tile[]): HandStructure | null => {
   return findSets(sortedHand, [], null);
 };
 
-export const checkWin = (hand: Tile[]): boolean => {
-  return getWinningStructure(hand) !== null;
+export const checkWin = (hand: Tile[], melds: Meld[] = []): boolean => {
+  const allTiles = [...hand, ...melds.flatMap(m => m.tiles)];
+  return getWinningStructure(allTiles) !== null;
 };
 
 // Check if a player can Pon (Triplet) off a discarded tile
@@ -207,7 +208,7 @@ export const canChi = (hand: Tile[], discard: Tile): boolean => {
 };
 
 // Helper to get all tiles that would complete the hand (Wait list)
-export const getWaitingTiles = (hand: Tile[]): Tile[] => {
+export const getWaitingTiles = (hand: Tile[], melds: Meld[] = []): Tile[] => {
   // Try adding every possible tile and checkWin
   const suits: TileSuit[] = ['man', 'pin', 'sou'];
   const candidates: Tile[] = [];
@@ -223,18 +224,18 @@ export const getWaitingTiles = (hand: Tile[]): Tile[] => {
   // Dragons
   for (let i = 1; i <= 3; i++) candidates.push({ suit: 'dragon', value: i, id: 'temp' });
 
-  return candidates.filter(t => checkWin([...hand, t]));
+  return candidates.filter(t => checkWin([...hand, t], melds));
 };
 
 // Check if a player can Ron (Win) off a discarded tile
-export const canRon = (hand: Tile[], discard: Tile, ownDiscards: Tile[] = []): boolean => {
+export const canRon = (hand: Tile[], discard: Tile, melds: Meld[] = [], ownDiscards: Tile[] = []): boolean => {
   // 1. Basic check: Does this tile complete the hand?
   const newHand = [...hand, discard];
-  if (!checkWin(newHand)) return false;
+  if (!checkWin(newHand, melds)) return false;
 
   // 2. Furiten Check: Is the winning tile in my discards?
   // Note: Furiten rule says "If ANY of your waiting tiles are in your discard, you cannot Ron on ANY tile."
-  const waitingTiles = getWaitingTiles(hand);
+  const waitingTiles = getWaitingTiles(hand, melds);
 
   const isFuriten = waitingTiles.some(waitTile => {
     return ownDiscards.some(discarded =>
@@ -272,7 +273,7 @@ export const getChiCombinations = (hand: Tile[], discard: Tile): Tile[][] => {
   return combos;
 };
 
-export const canRiichi = (hand: Tile[], melds: unknown[], score: number): boolean => {
+export const canRiichi = (hand: Tile[], melds: Meld[], score: number): boolean => {
   // 1. Must be Menzen (Closed Hand) - No melds (except Ankan, not implemented yet)
   if (melds.length > 0) return false;
 
@@ -282,9 +283,7 @@ export const canRiichi = (hand: Tile[], melds: unknown[], score: number): boolea
   // 3. Must be Tenpai after discarding one tile
   // We check this by removing each tile in hand, checking if the remainder is "Tenpai".
   // "Tenpai" means getWaitingTiles returns > 0.
-
-  // Optimization: Only check if sorting/finding waits takes too long? 
-  // No, 14 checks is fine.
+  // "Tenpai" means getWaitingTiles returns > 0.
 
   // NOTE: This logic assumes we call this BEFORE discarding.
   // So hand is 14 tiles. We check if removing any 1 tile leaves us with a hand that has a waiter.
@@ -294,14 +293,14 @@ export const canRiichi = (hand: Tile[], melds: unknown[], score: number): boolea
   for (const tileId of possibleDiscards) {
     const tempHand = hand.filter(t => t.id !== tileId);
     // Does this 13-tile hand have a wait?
-    if (checkTenpai(tempHand)) return true;
+    if (checkTenpai(tempHand, melds)) return true;
   }
 
   return false;
 };
 
 // Check if a 13-tile hand is Tenpai (1 tile away from win)
-export const checkTenpai = (hand: Tile[]): boolean => {
+export const checkTenpai = (hand: Tile[], melds: Meld[] = []): boolean => {
   // Optimization: Standard Tenpai check tries adding every possible tile.
   const suits: TileSuit[] = ['man', 'pin', 'sou', 'wind', 'dragon'];
 
@@ -319,7 +318,7 @@ export const checkTenpai = (hand: Tile[]): boolean => {
 
       // If adding this tile makes a win, then it's Tenpai
       const testHand = sortHand([...hand, testTile]);
-      if (checkWin(testHand)) return true;
+      if (checkWin(testHand, melds)) return true;
     }
   }
   return false;

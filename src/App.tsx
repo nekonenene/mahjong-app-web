@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import type { Tile as TileType, GameState, Player, GameMode } from './types/mahjong';
+import type { Tile as TileType, GameState, Player, GameMode, Meld } from './types/mahjong';
 import { createWall, shuffleWall, sortHand, checkWin, canPon, canChi, canKan, canRon, getChiCombinations, canRiichi, checkTenpai, getWinningStructure } from './logic/engine';
 import { evaluateYaku } from './logic/yaku';
 import { calculateScore, estimateFu } from './logic/scoring';
@@ -141,7 +141,7 @@ const App: React.FC = () => {
       isDealer: i === nextLogic.dealerIndex,
       hand: [] as TileType[],
       discards: [] as TileType[],
-      melds: [] as any[], // Simplified for now or properly typed if Meld imported
+      melds: [] as Meld[], // Simplified for now or properly typed if Meld imported
       isRiichi: false,
       isDoubleRiichi: false,
       riichiDiscardIndex: null
@@ -236,7 +236,7 @@ const App: React.FC = () => {
       const humanHand = prev.players[0].hand;
       const canPonVal = canPon(humanHand, discardTile);
       const canKanVal = canKan(humanHand, discardTile);
-      const canRonVal = canRon(humanHand, discardTile, prev.players[0].discards);
+      const canRonVal = canRon(humanHand, discardTile, prev.players[0].melds, prev.players[0].discards);
 
       // Chi only possible if discarder is Player 4 (Left of Player 0)
       const canChiVal = (cpuIndex === 3) && canChi(humanHand, discardTile);
@@ -282,7 +282,7 @@ const App: React.FC = () => {
         // checkWin handles melds? No, checkWin is recursive on remaining hand.
         // Correct usage: checkTenpai(hand) checking if adding 1 tile completes the *structure*.
         // Melds are already completed sets, so checking remaining hand is sufficient usually.
-        return checkTenpai(p.hand);
+        return checkTenpai(p.hand, p.melds);
       });
 
       const tenpaiCount = tenpaiStatus.filter(t => t).length;
@@ -409,7 +409,7 @@ const App: React.FC = () => {
 
   const handleTsumo = () => {
     if (!gameState || gameState.currentPlayerIndex !== 0) return;
-    if (checkWin(gameState.players[0].hand)) {
+    if (checkWin(gameState.players[0].hand, gameState.players[0].melds)) {
       soundManager.playWin();
 
       const hand = gameState.players[0].hand;
@@ -943,7 +943,7 @@ const App: React.FC = () => {
               </button>
             )}
 
-            {gameState.currentPlayerIndex === 0 && checkWin(gameState.players[0].hand) && (
+            {gameState.currentPlayerIndex === 0 && checkWin(gameState.players[0].hand, gameState.players[0].melds) && (
               <motion.button
                 initial={{ scale: 0, opacity: 0 }}
                 animate={{ scale: 1, opacity: 1 }}
