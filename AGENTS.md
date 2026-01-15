@@ -1,72 +1,100 @@
 # AGENTS.md
 
-This document outlines the architecture and implementation of the "Agents" (Players) in the Mahjong application.
+このドキュメントでは、麻雀アプリにおける「エージェント」（プレイヤー）のアーキテクチャと実装について概説します。
 
-## Overview
-The application supports 4 players per game. Currently, the setup is:
-- **Player 0**: Human (User)
+## 概要
+このアプリケーションは1ゲームあたり4人のプレイヤーをサポートしています。現在の構成は以下の通りです：
+- **Player 0**: 人間 (ユーザー)
 - **Player 1**: CPU 1
 - **Player 2**: CPU 2
 - **Player 3**: CPU 3
 
-## Agent Data Structure
-All agents (Human and CPU) are represented by the `Player` interface defined in `src/types/mahjong.ts`.
+## エージェントのデータ構造
+全てのエージェント（人間およびCPU）は、`src/types/mahjong.ts` で定義された `Player` インターフェースによって表現されます。
 
 ```typescript
 export interface Player {
-  id: string;               // e.g. 'player1'
-  name: string;             // Display name
-  hand: Tile[];             // Current tiles in hand (13 or 14)
-  discards: Tile[];         // List of discarded tiles
-  melds: Meld[];            // Open sets (Pon, Chi, Kan)
-  isDealer: boolean;
-  score: number;
-  isRiichi: boolean;
-  isDoubleRiichi: boolean;
-  riichiDiscardIndex: number | null;
+  id: string;               // 例: 'player1'
+  name: string;             // 表示名
+  hand: Tile[];             // 現在の手牌 (13または14枚)
+  discards: Tile[];         // 捨て牌リスト
+  melds: Meld[];            // 副露（鳴き）: ポン、チー、カン
+  isDealer: boolean;        // 親かどうか
+  score: number;            // 持ち点
+  isRiichi: boolean;        // リーチしているか
+  isDoubleRiichi: boolean;  // ダブルリーチか
+  riichiDiscardIndex: number | null; // リーチ宣言牌のインデックス
 }
 ```
 
-## Agent Implementations
+## エージェントの実装
 
-### 1. Human Agent (Player 0)
-- **Controller**: Driven by User Input via the React UI (`App.tsx`).
-- **Capabilities**:
-  - **Discard**: Click on a tile in the hand to discard.
-  - **Action**: Buttons appear for Pon/Chi/Kan/Ron when applicable (Interrupt State).
-  - **Riichi**: Manual Riichi button appears when conditions are met.
+### 1. 人間エージェント (Player 0)
+- **コントローラー**: React UI (`App.tsx`) を介したユーザー入力によって駆動されます。
+- **機能**:
+  - **打牌**: 手牌をクリックして捨てることができます。
+  - **アクション**: 条件を満たした際（割り込み発生時）にポン/チー/カン/ロンのボタンが表示されます。
+  - **リーチ**: 条件を満たした際に手動でリーチボタンを押すことができます。
 
-### 2. CPU Agents (Players 1-3)
-- **Controller**: Logic residing in `src/logic/ai.ts` and managed by the `handleCpuTurn` effect in `App.tsx`.
-- **Behavior**:
-  - **Turn Delay**: A 700ms delay simulates "thinking" time.
-  - **Discard Logic**:
-    - Currently implements a simple heuristic:
-      1. Discard isolated Winds/Dragons first.
-      2. If no isolated honors, discard a random tile.
-    - *Planned*: Shanten-based efficiency logic.
-  - **Melds (Naki)**:
-    - Currently **Disabled**. CPUs do not call Pon/Chi/Kan.
-    - *Planned*: Evaluation logic to call on Yakuhai or Doraless Pon.
-  - **Riichi**:
-    - Not explicitly implemented for CPUs in the current loop (they just discard).
-  - **Ron**:
-    - Checks for Ron on Human discard (Simple consistency check).
+### 2. CPUエージェント (Players 1-3)
+- **コントローラー**: `src/logic/ai.ts` 内のロジックと、`App.tsx` 内の `handleCpuTurn` エフェクトによって管理されます。
+- **振る舞い**:
+  - **ターン遅延**: 700msの遅延を入れて「思考中」をシミュレートしています。
+  - **打牌ロジック**:
+    - 現在は単純なヒューリスティックを実装しています：
+      1. 孤立した字牌（風牌・三元牌）があれば優先的に捨てる。
+      2. 孤立字牌がなければ、ランダムな牌を捨てる。
+    - *計画中*: シャンテン数に基づいた牌効率ロジック。
+  - **副露 (鳴き)**:
+    - 現在は **無効化** されています。CPUはポン/チー/カンを行いません。
+    - *計画中*: 役牌やドラ含みのポンなどを評価するロジック。
+  - **リーチ**:
+    - 現在のループではCPUによる明示的なリーチ判断は実装されていません（ツモ切りなどを繰り返すのみ）。
+  - **ロン**:
+    - 人間の打牌に対するロン（和了）チェックは行っています。
 
-## Future AI Roadmap
-To improve the single-player experience, the CPU Agents need the following upgrades (as detailed in `ROADMAP.md`):
+## 今後のAIロードマップ
+シングルプレイヤー体験を向上させるため、CPUエージェントには以下のアップグレードが必要です（詳細は `ROADMAP.md` 参照）：
 
-1.  **Shanten Calculation**: Implement algorithm to calculate the minimum tiles to Tenpai to guide discards efficiency.
-2.  **Defensive Play**: AI should avoid discarding dangerous tiles when Human is in Riichi.
-3.  **Personality Profiles**:
-    - *Aggressive*: Prioritizes speed/melds.
-    - *Defensive*: Prioritizes safe tiles.
-    - *Riichi-Lover*: Aims for Menzen Riichi.
+1.  **シャンテン数計算**: 向聴数（テンパイまでの最短手数）を計算し、牌効率の良い打牌を選択するアルゴリズムを実装する。
+2.  **守備的プレイ**: 人間がリーチした際に、危険牌の打牌を避ける（ベタオリ等）。
+3.  **個性の設定**:
+    - *攻撃型*: スピードや鳴きを重視。
+    - *守備型*: 安全牌を重視。
+    - *面前派*: リーチを狙う。
 
-## Interaction Flow
-1.  **Turn Start**: Game state updates to `currentPlayerIndex`.
-2.  **Human Turn**: UI unlocks.
-3.  **CPU Turn**: `useEffect` detects CPU index → waits → calls `handleCpuTurn`.
-4.  **Discard**: Tile moved to discards.
-5.  **Interrupt Check**: System checks if *other* players can call (currently only checks Human ability to call).
-6.  **Next Turn**: If no call, turn advances to `(index + 1) % 4`.
+## インタラクションフロー
+1.  **ターン開始**: ゲーム状態の `currentPlayerIndex` が更新される。
+2.  **人間のターン**: UIの操作ロックが解除される。
+3.  **CPUのターン**: `useEffect` がCPUのインデックスを検知 → 待機 → `handleCpuTurn` を呼び出し。
+4.  **打牌**: 牌が河（捨て牌リスト）に移動する。
+5.  **割り込みチェック**: システムが *他家*（現在は人間のみ）が鳴けるかどうかをチェックする。
+6.  **次ターン**: 鳴きがなければ、ターンは `(index + 1) % 4` に進む。
+
+## プロジェクト構造とドキュメント
+AIアシスタントのコンテキスト理解を助けるため、主要なファイル構成とドキュメントについて記述します。
+
+### ディレクトリ構成
+```
+/
+├── AGENTS.md             # エージェント（プレイヤー/AI）の仕様書
+├── ROADMAP.md            # 今後の開発計画・未実装機能リスト
+├── docs/                 # ドキュメント・画像リソース
+│   └── walkthrough.md    # 実装済みの機能とスクリーンショットによる解説
+├── src/
+│   ├── App.tsx           # メインのゲームループ、UIレンダリング
+│   ├── types/
+│   │   └── mahjong.ts    # データ型定義 (Player, Tile, GameState)
+│   ├── logic/
+│   │   ├── engine.ts     # コアエンジン（壁生成、勝敗判定、聴牌判定）
+│   │   ├── yaku.ts       # 役判定ロジック
+│   │   ├── scoring.ts    # 点数計算ロジック
+│   │   ├── ai.ts         # CPU思考ルーチン
+│   │   └── audio.ts      # 音声管理
+│   └── components/       # Reactコンポーネント (Tile, TitleScreen)
+```
+
+### 関連ドキュメント
+- **`docs/walkthrough.md`**: 現在実装されている機能の概要と、UIのスクリーンショットが含まれています。機能の動作確認状況や検証手順も記載されています。
+- **`ROADMAP.md`**: 今後実装すべき機能（符計算の厳密化、ゲーム進行、AI強化など）が優先度順にリストアップされています。
+
