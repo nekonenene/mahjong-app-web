@@ -1,195 +1,343 @@
-import type { Tile, TileSuit, Meld } from '../types/mahjong';
+import type { Tile, Meld, Suit, HandStructure } from '../types/mahjong';
 
-export const isTerminalOrHonor = (t: Tile) => {
-  return t.suit === 'dragon' || t.suit === 'wind' || t.value === 1 || t.value === 9;
-};
+// --- Utilities ---
 
 export const createWall = (): Tile[] => {
+  const suits: Suit[] = ['man', 'pin', 'sou', 'wind', 'dragon'];
   const wall: Tile[] = [];
-  const suits: TileSuit[] = ['man', 'pin', 'sou'];
+  let idCounter = 0;
 
-  // 1-9 for each suit, 4 of each
   suits.forEach(suit => {
-    for (let value = 1; value <= 9; value++) {
-      for (let i = 0; i < 4; i++) {
+    let max = 9;
+    if (suit === 'wind') max = 4;
+    if (suit === 'dragon') max = 3;
+
+    for (let i = 1; i <= max; i++) {
+      for (let j = 0; j < 4; j++) {
         wall.push({
+          id: `tile-${idCounter++}`,
           suit,
-          value,
-          id: `${suit}-${value}-${i}`
+          value: i
         });
       }
     }
   });
-
-  // Winds: East, South, West, North (1-4), 4 of each
-  for (let value = 1; value <= 4; value++) {
-    for (let i = 0; i < 4; i++) {
-      wall.push({
-        suit: 'wind',
-        value,
-        id: `wind-${value}-${i}`
-      });
-    }
-  }
-
-  // Dragons: White, Green, Red (1-3), 4 of each
-  for (let value = 1; value <= 3; value++) {
-    for (let i = 0; i < 4; i++) {
-      wall.push({
-        suit: 'dragon',
-        value,
-        id: `dragon-${value}-${i}`
-      });
-    }
-  }
-
   return wall;
 };
 
 export const shuffleWall = (wall: Tile[]): Tile[] => {
-  const shuffled = [...wall];
-  for (let i = shuffled.length - 1; i > 0; i--) {
+  for (let i = wall.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
-    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+    [wall[i], wall[j]] = [wall[j], wall[i]];
   }
-  return shuffled;
+  return wall;
 };
 
 export const sortHand = (hand: Tile[]): Tile[] => {
-  const suitOrder: Record<string, number> = {
-    'man': 0,
-    'pin': 1,
-    'sou': 2,
-    'wind': 3,
-    'dragon': 4
-  };
-
+  const suitOrder: Record<string, number> = { man: 0, pin: 1, sou: 2, wind: 3, dragon: 4 };
   return [...hand].sort((a, b) => {
-    if (a.suit !== b.suit) {
-      return suitOrder[a.suit] - suitOrder[b.suit];
-    }
+    if (a.suit !== b.suit) return suitOrder[a.suit] - suitOrder[b.suit];
     return a.value - b.value;
   });
 };
 
-export interface HandStructure {
-  type: 'standard' | 'chiitoitsu' | 'kokushi'; // Added kokushi for future proofing
-  pair: Tile[] | null; // Null for kokushi potentially
-  sets: Tile[][];
-}
+export const isTerminalOrHonor = (tile: Tile): boolean => {
+  if (tile.suit === 'wind' || tile.suit === 'dragon') return true;
+  return tile.value === 1 || tile.value === 9;
+};
 
-// Full check that returns the structure if valid
-// Full check that returns the structure if valid
-export const getWinningStructure = (hand: Tile[], melds: Meld[] = []): HandStructure | null => {
-  const sortedHand = sortHand(hand);
-  const totalMelds = melds.length;
+// --- Pattern Matching Helpers ---
 
-  // Special Hands (Chiitoitsu, Kokushi) - Must be Closed Hand (0 melds)
-  if (totalMelds === 0 && hand.length === 14) {
-    // 1. Check Chiitoitsu (7 Pairs)
-    let isChii = true;
-    for (let i = 0; i < 14; i += 2) {
-      if (sortedHand[i].suit !== sortedHand[i + 1].suit || sortedHand[i].value !== sortedHand[i + 1].value) {
-        isChii = false;
-        break;
-      }
-    }
-    if (isChii) {
-      return { type: 'chiitoitsu', pair: null, sets: [] };
-    }
+// Check standard format (4 sets + 1 pair) or Chiitoitsu or Kokushi
+export const getWinningStructure = (tiles: Tile[], melds: Meld[] = []): HandStructure | null => {
+  // Combine all tiles
+  const allTiles = sortHand([...tiles, ...melds.flatMap(m => m.tiles)]);
 
-    // 2. Check Kokushi Musou (Thirteen Orphans)
-    const uniqueId = new Set(sortedHand.map(t => `${t.suit}-${t.value}`));
-    if (uniqueId.size === 13) {
-      const allTerminals = sortedHand.every(isTerminalOrHonor);
-      if (allTerminals) {
-        return { type: 'kokushi', pair: null, sets: [] };
+  // 1. Kokushi Musou (13 distinct terminals/honors + 1 pair of one of them)
+  // Must be closed (melds.length === 0)
+  if (melds.length === 0 && allTiles.length === 14) {
+    const terminals = allTiles.filter(isTerminalOrHonor);
+    if (terminals.length === 14) {
+      const unique = new Set(terminals.map(t => `${t.suit}-${t.value}`));
+      if (unique.size === 13) {
+        return {
+          sets: [],
+          remaining: [],
+          type: 'kokushi'
+        };
       }
     }
   }
 
-  // 3. Standard Check (4 Sets + 1 Pair)
-  // Required tiles in hand = (4 - melds) * 3 + 2 (Pair)
-  const targetSets = 4 - totalMelds;
-  const requiredHandLength = (targetSets * 3) + 2;
-
-  if (hand.length !== requiredHandLength) return null;
-
-  const findSets = (tiles: Tile[], sets: Tile[][], pair: Tile[] | null): HandStructure | null => {
-    if (tiles.length === 0) {
-      // Valid if we found 'targetSets' from the hand (plus the pair)
-      if (sets.length === targetSets && pair) {
-        // Combine found sets from hand with existing melds
-        const allSets = [...sets, ...melds.map(m => m.tiles)];
-        return { type: 'standard', pair, sets: allSets };
-      }
-      return null;
-    }
-
-    // Try Pair
-    if (!pair) {
-      for (let i = 0; i < tiles.length - 1; i++) {
-        if (tiles[i].suit === tiles[i + 1].suit && tiles[i].value === tiles[i + 1].value) {
-          const remaining = [...tiles];
-          const p = remaining.splice(i, 2); // Remove pair
-          const res = findSets(remaining, sets, p);
-          if (res) return res;
-        }
+  // 2. Chiitoitsu (7 pairs)
+  // Must be closed
+  if (melds.length === 0 && allTiles.length === 14) {
+    let pairCount = 0;
+    for (let i = 0; i < 14; i += 2) {
+      if (allTiles[i].suit === allTiles[i + 1].suit && allTiles[i].value === allTiles[i + 1].value) {
+        pairCount++;
       }
     }
-
-    // Try Triplet
-    if (tiles.length >= 3) {
-      if (tiles[0].suit === tiles[1].suit && tiles[0].suit === tiles[2].suit &&
-        tiles[0].value === tiles[1].value && tiles[0].value === tiles[2].value) {
-        const remaining = [...tiles];
-        const tri = remaining.splice(0, 3);
-        const res = findSets(remaining, [...sets, tri], pair);
-        if (res) return res;
+    if (pairCount === 7) {
+      // Check if all pairs are distinct (Standard rule, though variants exist)
+      // Simple check: sorted, look for 4 same tiles? 4 same is 2 pairs usually ok in chiitoitsu? 
+      // Strictly: 7 distinct pairs.
+      const signatures = new Set();
+      for (let i = 0; i < 14; i += 2) signatures.add(`${allTiles[i].suit}-${allTiles[i].value}`);
+      if (signatures.size === 7) {
+        return {
+          sets: [],
+          remaining: [],
+          type: 'chiitoitsu'
+        };
       }
     }
+  }
 
-    // Try Sequence
-    if (tiles.length >= 3 && tiles[0].suit !== 'wind' && tiles[0].suit !== 'dragon') {
-      const first = tiles[0];
-      const secondIdx = tiles.findIndex(t => t.suit === first.suit && t.value === first.value + 1);
-      const thirdIdx = tiles.findIndex(t => t.suit === first.suit && t.value === first.value + 2);
+  // 3. Standard (4 sets + 1 pair)
+  // We need to parse the 'tiles' (hand) into sets, respecting existing 'melds'.
+  // Total should be 14.
+  if (allTiles.length !== 14) return null;
 
-      if (secondIdx !== -1 && thirdIdx !== -1) {
-        const remaining = [...tiles];
-        // Splice order matters: highest index first
-        const t3 = remaining.splice(thirdIdx, 1)[0];
-        const t2 = remaining.splice(secondIdx, 1)[0];
-        const t1 = remaining.splice(0, 1)[0];
-        const res = findSets(remaining, [...sets, [t1, t2, t3]], pair);
-        if (res) return res;
-      }
+  // Remove melds from consideration, we just need to verify the *remaining* tiles form sets/pair.
+  // However, the input `tiles` usually includes the winning tile.
+
+  // Strategy: recursive search on non-melded tiles.
+  // Melds are already sets. We need (4 - melds.length) sets + 1 pair from hand.
+
+  // Extract non-melded tiles
+  // Note: Use IDs to be safe if passed correct objects, else value match.
+  // Simplified: Just sort the input `tiles` (which typically is hand + winning tile).
+  const handTiles = sortHand([...tiles]);
+
+  const result = findStandardStructure(handTiles, 4 - melds.length);
+  if (result) {
+    return {
+      sets: [...melds.map(m => m.tiles), ...result.sets],
+      pair: result.pair,
+      remaining: [],
+      type: 'standard'
+    };
+  }
+
+  return null;
+};
+
+const findStandardStructure = (tiles: Tile[], requiredSets: number): { sets: Tile[][], pair: Tile[] } | null => {
+  if (tiles.length === 2) {
+    if (tiles[0].suit === tiles[1].suit && tiles[0].value === tiles[1].value) {
+      return { sets: [], pair: tiles };
     }
     return null;
-  };
+  }
 
-  return findSets(sortedHand, [], null);
+  // Optimize: Try different first sets
+  // Try Pair (if valid) - only if we don't have a pair yet? 
+  // Wait, this recursion is: "Find N sets and 1 pair".
+  // A standard hand is decomposable. 
+  // Actually, "Standard" is always (N sets + 1 pair).
+
+  // Backtracking Approach needed.
+  // Basic idea: 
+  // 1. Try to peel off a Pair. Then peel off remaining Sets.
+  // 2. Or peel off a Set ... wait, we only need ONE pair total.
+
+  // Better: Iterate all unique tiles as potential pair head.
+  const uniqueHeads = Array.from(new Set(tiles.map(t => `${t.suit}-${t.value}`)));
+
+  for (const headSig of uniqueHeads) {
+    const [s, vStr] = headSig.split('-');
+    const v = parseInt(vStr);
+
+    // Find 2 tiles for pair
+    const pairIndices: number[] = [];
+    for (let i = 0; i < tiles.length; i++) {
+      if (tiles[i].suit === s && tiles[i].value === v) pairIndices.push(i);
+      if (pairIndices.length === 2) break;
+    }
+
+    if (pairIndices.length === 2) {
+      const pair = [tiles[pairIndices[0]], tiles[pairIndices[1]]];
+      const remaining = tiles.filter((_, i) => !pairIndices.includes(i));
+      const sets = findSets(remaining);
+      if (sets && sets.length === requiredSets) {
+        return { sets, pair };
+      }
+    }
+  }
+
+  return null;
+};
+
+const findSets = (tiles: Tile[]): Tile[][] | null => {
+  if (tiles.length === 0) return [];
+
+  const first = tiles[0];
+
+  // Try Koutsu (Triplet)
+  const tripIndices = [0];
+  for (let i = 1; i < tiles.length; i++) {
+    if (tiles[i].suit === first.suit && tiles[i].value === first.value) {
+      tripIndices.push(i);
+    }
+    if (tripIndices.length === 3) break;
+  }
+
+  if (tripIndices.length === 3) {
+    const set = tripIndices.map(i => tiles[i]);
+    const rem = tiles.filter((_, i) => !tripIndices.includes(i));
+    const res = findSets(rem);
+    if (res) return [set, ...res];
+  }
+
+  // Try Shuntsu (Sequence) - Only for number suits
+  if (first.suit !== 'wind' && first.suit !== 'dragon') {
+    const secondIdx = tiles.findIndex(t => t.suit === first.suit && t.value === first.value + 1);
+    if (secondIdx !== -1) {
+      const thirdIdx = tiles.findIndex(t => t.suit === first.suit && t.value === first.value + 2);
+      if (thirdIdx !== -1) {
+        const set = [first, tiles[secondIdx], tiles[thirdIdx]];
+        // Filter carefully: remove one instance of each
+        const toRemove = [0, secondIdx, thirdIdx];
+        const rem = tiles.filter((_, i) => !toRemove.includes(i));
+        const res = findSets(rem);
+        if (res) return [set, ...res];
+      }
+    }
+  }
+
+  return null;
 };
 
 export const checkWin = (hand: Tile[], melds: Meld[] = []): boolean => {
-  // Pass separated hand and melds to structure check
+  // We assume 'hand' includes the 14th tile
   return getWinningStructure(hand, melds) !== null;
 };
 
-// Check if a player can Pon (Triplet) off a discarded tile
+export const checkTenpai = (hand: Tile[], melds: Meld[] = []): boolean => {
+  // Check if adding any tile makes it a win
+  // Hand should have 13 tiles (or less if melds)
+  // Total tiles (hand + melds) = 13.
+  // Try adding every possible tile.
+
+  // Optimization: Only try adding tiles relevant to hand?
+  // Brute force all 34 tiles is fast enough for JS.
+
+  const suits: Suit[] = ['man', 'pin', 'sou', 'wind', 'dragon'];
+  for (const s of suits) {
+    const max = (s === 'wind' ? 4 : (s === 'dragon' ? 3 : 9));
+    for (let v = 1; v <= max; v++) {
+      const testTile: Tile = { id: 'test', suit: s, value: v };
+      if (checkWin([...hand, testTile], melds)) return true;
+    }
+  }
+  return false;
+};
+
+export const getWaitingTiles = (hand: Tile[], melds: Meld[] = []): Tile[] => {
+  const waits: Tile[] = [];
+  const suits: Suit[] = ['man', 'pin', 'sou', 'wind', 'dragon'];
+  for (const s of suits) {
+    const max = (s === 'wind' ? 4 : (s === 'dragon' ? 3 : 9));
+    for (let v = 1; v <= max; v++) {
+      const testTile: Tile = { id: 'wait-check', suit: s, value: v };
+      if (checkWin([...hand, testTile], melds)) {
+        waits.push(testTile);
+      }
+    }
+  }
+  return waits;
+};
+
+// --- Interrupt Logic ---
+
 export const canPon = (hand: Tile[], discard: Tile): boolean => {
   const count = hand.filter(t => t.suit === discard.suit && t.value === discard.value).length;
   return count >= 2;
 };
 
-// Check if a player can Kan (Quad) off a discarded tile (Min-Kan)
 export const canKan = (hand: Tile[], discard: Tile): boolean => {
   const count = hand.filter(t => t.suit === discard.suit && t.value === discard.value).length;
   return count >= 3;
 };
 
-// Find tiles in hand that can form a Closed Quad (Ankan)
+export const canChi = (hand: Tile[], discard: Tile): boolean => {
+  // Chi only from left player (handled by game loop context usually, but here we just check potential)
+  // Only number suits
+  if (discard.suit === 'wind' || discard.suit === 'dragon') return false;
+
+  // Need pair that forms sequence together with discard
+  // -2, -1, [0]
+  // -1, [0], +1
+  // [0], +1, +2
+
+  const s = discard.suit;
+  const v = discard.value;
+  const has = (val: number) => hand.some(t => t.suit === s && t.value === val);
+
+  if (has(v - 2) && has(v - 1)) return true;
+  if (has(v - 1) && has(v + 1)) return true;
+  if (has(v + 1) && has(v + 2)) return true;
+
+  return false;
+};
+
+export const getChiCombinations = (hand: Tile[], discard: Tile): Tile[][] => {
+  if (discard.suit === 'wind' || discard.suit === 'dragon') return [];
+  const s = discard.suit;
+  const v = discard.value;
+  const combos: Tile[][] = [];
+
+  // Find tiles
+  const find = (val: number) => hand.find(t => t.suit === s && t.value === val);
+
+  // v-2, v-1
+  const m2 = find(v - 2);
+  const m1 = find(v - 1);
+  if (m2 && m1) combos.push([m2, m1]);
+
+  // v-1, v+1
+  const p1 = find(v + 1);
+  if (m1 && p1) combos.push([m1, p1]);
+
+  // v+1, v+2
+  const p2 = find(v + 2);
+  if (p1 && p2) combos.push([p1, p2]);
+
+  return combos;
+};
+
+export const canRon = (hand: Tile[], discard: Tile, melds: Meld[] = [], discards: Tile[] = []): boolean => {
+  // Check Yaku elsewhere (calling code does evaluateYaku)
+  // This just checks generic Structure + Furiten
+
+  // 1. Structure Check
+  if (!checkWin([...hand, discard], melds)) return false;
+
+  // 2. Furiten Check
+  // If any waiting tile is in my discards, I cannot Ron.
+  const waits = getWaitingTiles(hand, melds);
+
+  // Check if any 'wait' matches any 'discard'
+  const isFuriten = waits.some(w =>
+    discards.some(d => d.suit === w.suit && d.value === w.value)
+  );
+
+  return !isFuriten;
+};
+
+export const canRiichi = (hand: Tile[], melds: Meld[] = []): boolean => {
+  // Must be closed
+  if (melds.length > 0) return false; // Note: Closed Kan (ankan) is technically a meld but considered closed. 
+  // Our Meld type 'ankan' should be checked.
+  const isOpen = melds.some(m => m.type !== 'ankan');
+  if (isOpen) return false;
+
+  return checkTenpai(hand, melds);
+};
+
 export const getAnkanCandidates = (hand: Tile[]): Tile[] => {
+  // Find 4 of same tile
   const counts: Record<string, Tile[]> = {};
   hand.forEach(t => {
     const key = `${t.suit}-${t.value}`;
@@ -197,168 +345,20 @@ export const getAnkanCandidates = (hand: Tile[]): Tile[] => {
     counts[key].push(t);
   });
 
-  const candidates: Tile[] = [];
-  Object.values(counts).forEach(group => {
-    if (group.length === 4) {
-      candidates.push(group[0]); // Return one representative
-    }
-  });
-  return candidates;
+  return Object.values(counts)
+    .filter(list => list.length === 4)
+    .map(list => list[0]); // Return one representative
 };
 
-// Find tiles in hand that can be added to an Open Triplet (Kakan)
 export const getKakanCandidates = (hand: Tile[], melds: Meld[]): Tile[] => {
+  // Find pon in melds, check if we have 4th tile in hand
   const candidates: Tile[] = [];
-  const ponMelds = melds.filter(m => m.type === 'pon');
-
-  ponMelds.forEach(born => {
-    // A Pon meld has tiles, usually assuming same suit/value
-    // (We assume valid melds here)
-    const sample = born.tiles[0];
-    // Check if hand has the 4th tile
-    const match = hand.find(t => t.suit === sample.suit && t.value === sample.value);
-    if (match) {
-      candidates.push(match);
+  melds.forEach(m => {
+    if (m.type === 'pon') {
+      const sample = m.tiles[0];
+      const match = hand.find(t => t.suit === sample.suit && t.value === sample.value);
+      if (match) candidates.push(match);
     }
   });
   return candidates;
-};
-
-// Check if a player can Chi (Sequence) off a discarded tile
-// Note: This logic just checks if IT IS POSSIBLE. Enforcing "Left Player Only" happens in the game loop.
-export const canChi = (hand: Tile[], discard: Tile): boolean => {
-  if (discard.suit === 'wind' || discard.suit === 'dragon') return false;
-
-  // Potential sequences: (N-2, N-1, N), (N-1, N, N+1), (N, N+1, N+2)
-  // We need to find if we have the other two parts in hand.
-  const v = discard.value;
-  const s = discard.suit;
-
-  const has = (val: number) => hand.some(t => t.suit === s && t.value === val);
-
-  // Check N-2, N-1 (e.g. 3,4 waiting for 5)
-  if (has(v - 2) && has(v - 1)) return true;
-  // Check N-1, N+1 (e.g. 4,6 waiting for 5) -- wait, this is kanchan
-  if (has(v - 1) && has(v + 1)) return true;
-  // Check N+1, N+2 (e.g. 6,7 waiting for 5)
-  if (has(v + 1) && has(v + 2)) return true;
-
-  return false;
-};
-
-// Helper to get all tiles that would complete the hand (Wait list)
-export const getWaitingTiles = (hand: Tile[], melds: Meld[] = []): Tile[] => {
-  // Try adding every possible tile and checkWin
-  const suits: TileSuit[] = ['man', 'pin', 'sou'];
-  const candidates: Tile[] = [];
-
-  // Numbered suits
-  suits.forEach(suit => {
-    for (let i = 1; i <= 9; i++) {
-      candidates.push({ suit, value: i, id: 'temp' });
-    }
-  });
-  // Winds
-  for (let i = 1; i <= 4; i++) candidates.push({ suit: 'wind', value: i, id: 'temp' });
-  // Dragons
-  for (let i = 1; i <= 3; i++) candidates.push({ suit: 'dragon', value: i, id: 'temp' });
-
-  return candidates.filter(t => checkWin([...hand, t], melds));
-};
-
-// Check if a player can Ron (Win) off a discarded tile
-export const canRon = (hand: Tile[], discard: Tile, melds: Meld[] = [], ownDiscards: Tile[] = []): boolean => {
-  // 1. Basic check: Does this tile complete the hand?
-  const newHand = [...hand, discard];
-  if (!checkWin(newHand, melds)) return false;
-
-  // 2. Furiten Check: Is the winning tile in my discards?
-  // Note: Furiten rule says "If ANY of your waiting tiles are in your discard, you cannot Ron on ANY tile."
-  const waitingTiles = getWaitingTiles(hand, melds);
-
-  const isFuriten = waitingTiles.some(waitTile => {
-    return ownDiscards.some(discarded =>
-      discarded.suit === waitTile.suit && discarded.value === waitTile.value
-    );
-  });
-
-  return !isFuriten;
-};
-
-export const getChiCombinations = (hand: Tile[], discard: Tile): Tile[][] => {
-  if (discard.suit === 'wind' || discard.suit === 'dragon') return [];
-
-  const v = discard.value;
-  const s = discard.suit;
-  const combos: Tile[][] = [];
-
-  const find = (val: number) => hand.find(t => t.suit === s && t.value === val);
-
-  // Check N-2, N-1
-  const c1 = find(v - 2);
-  const c2 = find(v - 1);
-  if (c1 && c2) combos.push([c1, c2]);
-
-  // Check N-1, N+1
-  const c3 = find(v - 1);
-  const c4 = find(v + 1);
-  if (c3 && c4) combos.push([c3, c4]);
-
-  // Check N+1, N+2
-  const c5 = find(v + 1);
-  const c6 = find(v + 2);
-  if (c5 && c6) combos.push([c5, c6]);
-
-  return combos;
-};
-
-export const canRiichi = (hand: Tile[], melds: Meld[], score: number): boolean => {
-  // 1. Must be Menzen (Closed Hand) - No melds (except Ankan, not implemented yet)
-  if (melds.length > 0) return false;
-
-  // 2. Must have >= 1000 points
-  if (score < 1000) return false;
-
-  // 3. Must be Tenpai after discarding one tile
-  // We check this by removing each tile in hand, checking if the remainder is "Tenpai".
-  // "Tenpai" means getWaitingTiles returns > 0.
-  // "Tenpai" means getWaitingTiles returns > 0.
-
-  // NOTE: This logic assumes we call this BEFORE discarding.
-  // So hand is 14 tiles. We check if removing any 1 tile leaves us with a hand that has a waiter.
-
-  const possibleDiscards = Array.from(new Set(hand.map(t => t.id))); // Unique by ID to avoid redundant checks? Actually we need specific tile. uniqueness is good.
-
-  for (const tileId of possibleDiscards) {
-    const tempHand = hand.filter(t => t.id !== tileId);
-    // Does this 13-tile hand have a wait?
-    if (checkTenpai(tempHand, melds)) return true;
-  }
-
-  return false;
-};
-
-// Check if a 13-tile hand is Tenpai (1 tile away from win)
-export const checkTenpai = (hand: Tile[], melds: Meld[] = []): boolean => {
-  // Optimization: Standard Tenpai check tries adding every possible tile.
-  const suits: TileSuit[] = ['man', 'pin', 'sou', 'wind', 'dragon'];
-
-  // We iterate all possible tiles
-  for (const suit of suits) {
-    let maxVal = 9;
-    if (suit === 'wind') maxVal = 4;
-    if (suit === 'dragon') maxVal = 3;
-
-    for (let v = 1; v <= maxVal; v++) {
-      const testTile: Tile = {
-        id: 'test', suit, value: v,
-        // We don't care about type/dora for checkWin structure
-      };
-
-      // If adding this tile makes a win, then it's Tenpai
-      const testHand = sortHand([...hand, testTile]);
-      if (checkWin(testHand, melds)) return true;
-    }
-  }
-  return false;
 };

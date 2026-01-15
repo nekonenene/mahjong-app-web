@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import type { Tile as TileType, GameState, Player, GameMode, Meld } from './types/mahjong';
 import { createWall, shuffleWall, sortHand, checkWin, canPon, canChi, canKan, canRon, getChiCombinations, canRiichi, checkTenpai, getWaitingTiles, getWinningStructure, getAnkanCandidates, getKakanCandidates } from './logic/engine';
 import { evaluateYaku } from './logic/yaku';
-import { calculateScore, estimateFu } from './logic/scoring';
+import { calculateScore, calculateFu } from './logic/scoring';
 import { getDiscardTile } from './logic/ai';
 import { advanceRound } from './logic/gameLoop';
 import { soundManager } from './logic/audio';
@@ -332,7 +332,7 @@ const App: React.FC = () => {
             payments[i] = -pay;
           }
         });
-        scoreMessage += `Tenpai: ${tenpaiCount} players (+${receive} each)\n`;
+        scoreMessage += `Tenpai: ${tenpaiCount} players(+${receive} each) \n`;
       } else {
         scoreMessage += "No payments (All Tenpai or All Noten)";
       }
@@ -353,7 +353,9 @@ const App: React.FC = () => {
         scoreBreakdown: {
           total: 0,
           payments,
-          yakuLevel: scoreMessage
+          yakuLevel: scoreMessage,
+          fu: 0,
+          han: 0
         }
       };
     }
@@ -508,7 +510,17 @@ const App: React.FC = () => {
       );
 
       const han = yakuList.reduce((sum, y) => sum + y.han, 0);
-      const fu = estimateFu(gameState.players[0].hand, gameState.players[0].melds, false, gameState.players[0].melds.length === 0);
+      const fu = calculateFu(
+        struct,
+        gameState.players[0].melds,
+        hand[hand.length - 1],
+        {
+          isRon: false,
+          isMenzen: gameState.players[0].melds.every(m => m.type === 'ankan'),
+          roundWind: 'east',
+          seatWind: gameState.players[0].isDealer ? 'east' : 'south'
+        }
+      );
 
       const scoreData = calculateScore(
         han,
@@ -532,7 +544,7 @@ const App: React.FC = () => {
         winner: prev.players[0],
         winningHand: prev.players[0].hand,
         yakuResult: yakuList,
-        scoreBreakdown: scoreData,
+        scoreBreakdown: { ...scoreData, han, fu },
         players: newPlayers // Apply score update
       } : null);
     }
@@ -779,7 +791,17 @@ const App: React.FC = () => {
       );
 
       const han = yakuList.reduce((sum, y) => sum + y.han, 0);
-      const fu = estimateFu(newHand, winner.melds, true, winner.melds.length === 0);
+      const fu = calculateFu(
+        struct,
+        winner.melds,
+        gameState.lastDiscardedTile!,
+        {
+          isRon: true,
+          isMenzen: winner.melds.every(m => m.type === 'ankan'),
+          roundWind: 'east',
+          seatWind: winner.isDealer ? 'east' : 'south'
+        }
+      );
       const loserIndex = gameState.currentPlayerIndex; // The player who discarded
 
       const scoreData = calculateScore(
@@ -805,7 +827,7 @@ const App: React.FC = () => {
         winner: winner,
         winningHand: newHand,
         yakuResult: yakuList,
-        scoreBreakdown: scoreData,
+        scoreBreakdown: { ...scoreData, han, fu },
         players: newPlayers,
         pendingAction: null
       } : null);
@@ -852,7 +874,12 @@ const App: React.FC = () => {
                     <div style={{ color: '#aaa' }}>No Yaku</div>
                   )}
                   <div style={{ borderTop: '1px solid #999', marginTop: 10, paddingTop: 5, textAlign: 'right', fontWeight: 'bold' }}>
-                    Total: {gameState.yakuResult?.reduce((sum, y) => sum + y.han, 0) || 0} Han
+                    <div style={{ fontSize: '1.2rem', marginBottom: 4 }}>
+                      {gameState.scoreBreakdown?.han} Han / {gameState.scoreBreakdown?.fu} Fu
+                    </div>
+                    <div style={{ fontSize: '1.5rem', color: '#ffecb3' }}>
+                      {gameState.scoreBreakdown?.total} Pts
+                    </div>
                   </div>
                 </div>
 
@@ -917,7 +944,7 @@ const App: React.FC = () => {
                 <div style={{ wordBreak: 'break-all' }}>
                   Machi: <span style={{ color: '#fff' }}>
                     {getWaitingTiles(gameState.players[0].hand, gameState.players[0].melds)
-                      .map(t => `${t.value}${t.suit[0]}`)
+                      .map(t => `${t.value}${t.suit[0]} `)
                       .join(', ')}
                   </span>
                 </div>
@@ -948,7 +975,7 @@ const App: React.FC = () => {
             </div>
           </div>
 
-          <div className={`turn-indicator ${gameState.currentPlayerIndex === 0 ? 'turn-active' : ''}`}>
+          <div className={`turn-indicator ${gameState.currentPlayerIndex === 0 ? 'turn-active' : ''} `}>
             YOUR TURN
           </div>
         </div>
@@ -1012,8 +1039,8 @@ const App: React.FC = () => {
                 </div>
                 {gameState.players[0].riichiDiscardIndex === i && (
                   <style>{`
-                      #tile-${t.id} { transform: scale(0.65) rotate(90deg) translate(0, 10px) !important; }
-                    `}</style>
+#tile - ${t.id} { transform: scale(0.65) rotate(90deg) translate(0, 10px)!important; }
+`}</style>
                 )}
                 {gameState.lastDiscardedTile?.id === t.id && gameState.turnState === 'interrupt_check' && (
                   <div style={{ position: 'absolute', inset: -5, border: '3px solid #ff5252', borderRadius: 4, zIndex: 10 }} />
