@@ -236,7 +236,32 @@ const App: React.FC = () => {
       const humanHand = prev.players[0].hand;
       const canPonVal = canPon(humanHand, discardTile);
       const canKanVal = canKan(humanHand, discardTile);
-      const canRonVal = canRon(humanHand, discardTile, prev.players[0].melds, prev.players[0].discards);
+      // Check Structure & Furiten first
+      let canRonVal = canRon(humanHand, discardTile, prev.players[0].melds, prev.players[0].discards);
+
+      // Check Yaku Requirement (Kuitan / 1-Han Rule)
+      if (canRonVal) {
+        const allTiles = [...humanHand, ...prev.players[0].melds.flatMap(m => m.tiles), discardTile];
+        const struct = getWinningStructure(sortHand(allTiles));
+        if (struct) {
+          const p0 = prev.players[0];
+          const dealerIdx = prev.players.findIndex(p => p.isDealer);
+          const seatWind = (0 - dealerIdx + 4) % 4 + 1; // 1-Based for evaluateYaku
+          const roundWind = prev.roundWind === 'east' ? 1 : 2;
+
+          const yakuList = evaluateYaku(
+            humanHand, p0.melds, discardTile, true, p0.isDealer,
+            roundWind, seatWind, prev.doraIndicators, struct,
+            p0.isRiichi, p0.isDoubleRiichi,
+            false, false, false, prev.wall.length === 0, false, false, false, false
+          );
+
+          const hasYaku = yakuList.some(y => y.name !== 'Dora');
+          if (!hasYaku) canRonVal = false;
+        } else {
+          canRonVal = false;
+        }
+      }
 
       // Chi only possible if discarder is Player 4 (Left of Player 0)
       const canChiVal = (cpuIndex === 3) && canChi(humanHand, discardTile);
