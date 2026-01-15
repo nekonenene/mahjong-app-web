@@ -1,4 +1,4 @@
-import { Tile, TileSuit, Meld } from '../types/mahjong';
+import type { Tile, Meld } from '../types/mahjong';
 
 export interface YakuResult {
   name: string;
@@ -17,17 +17,16 @@ const isTerminalOrHonor = (t: Tile) => {
   return t.suit === 'dragon' || t.suit === 'wind' || t.value === 1 || t.value === 9;
 };
 
-const isDragon = (t: Tile) => t.suit === 'dragon';
-const isWind = (t: Tile) => t.suit === 'wind';
+// unused: isDragon, isWind removed
 
 export const evaluateYaku = (
   hand: Tile[],
   melds: Meld[],
-  winningTile: Tile,
-  isRon: boolean,
-  isDealer: boolean, // For future scoring
-  roundWind: number, // 1=East, 2=South...
-  seatWind: number   // 1=East, 2=South...
+  _winningTile: Tile, // unused for now in counting checks
+  _isRon: boolean,    // unused
+  _isDealer: boolean, // unused
+  roundWind: number,
+  seatWind: number
 ): YakuResult[] => {
   // NOTE: This function assumes the hand IS already a winning hand (4 sets + 1 pair).
   // In a full implementation, we need the "Decomposition" of the hand (which tiles form which sets).
@@ -36,7 +35,7 @@ export const evaluateYaku = (
   // Combine hand and melds for checking global properties
   const allTiles = [...hand, ...melds.flatMap(m => m.tiles)];
   const yakuList: YakuResult[] = [];
-  const isOpenHand = melds.some(m => true); // If any meld exists, it's open (Rough check, Ankan is closed but melds array structure might not differentiate yet)
+  const isOpenHand = melds.some(() => true); // If any meld exists, it's open
 
   // --- 1. Tanyao (All Simples) ---
   // No 1, 9, Winds, Dragons

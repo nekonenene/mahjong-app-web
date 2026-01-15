@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import type { Tile as TileType, GameState, Player, GameMode } from './types/mahjong';
-import { createWall, shuffleWall, sortHand, checkWin, canPon, canChi, canKan, canRon, getChiCombinations, getWinningStructure } from './logic/engine';
-import { evaluateYaku, YakuResult } from './logic/yaku';
+import { createWall, shuffleWall, sortHand, checkWin, canPon, canChi, canKan, canRon, getChiCombinations } from './logic/engine';
+import { evaluateYaku } from './logic/yaku';
 import { getDiscardTile } from './logic/ai';
 import { soundManager } from './logic/audio';
 import Tile from './components/Tile';
@@ -90,7 +90,7 @@ const App: React.FC = () => {
       const humanHand = prev.players[0].hand;
       const canPonVal = canPon(humanHand, discardTile);
       const canKanVal = canKan(humanHand, discardTile);
-      const canRonVal = canRon(humanHand, discardTile);
+      const canRonVal = canRon(humanHand, discardTile, prev.players[0].discards);
 
       // Chi only possible if discarder is Player 4 (Left of Player 0)
       const canChiVal = (cpuIndex === 3) && canChi(humanHand, discardTile);

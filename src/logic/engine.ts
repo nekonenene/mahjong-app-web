@@ -167,11 +167,43 @@ export const canChi = (hand: Tile[], discard: Tile): boolean => {
   return false;
 };
 
+// Helper to get all tiles that would complete the hand (Wait list)
+export const getWaitingTiles = (hand: Tile[]): Tile[] => {
+  // Try adding every possible tile and checkWin
+  const suits: TileSuit[] = ['man', 'pin', 'sou'];
+  const candidates: Tile[] = [];
+
+  // Numbered suits
+  suits.forEach(suit => {
+    for (let i = 1; i <= 9; i++) {
+      candidates.push({ suit, value: i, id: 'temp' });
+    }
+  });
+  // Winds
+  for (let i = 1; i <= 4; i++) candidates.push({ suit: 'wind', value: i, id: 'temp' });
+  // Dragons
+  for (let i = 1; i <= 3; i++) candidates.push({ suit: 'dragon', value: i, id: 'temp' });
+
+  return candidates.filter(t => checkWin([...hand, t]));
+};
+
 // Check if a player can Ron (Win) off a discarded tile
-export const canRon = (hand: Tile[], discard: Tile): boolean => {
-  // Add discard to hand and check win
+export const canRon = (hand: Tile[], discard: Tile, ownDiscards: Tile[] = []): boolean => {
+  // 1. Basic check: Does this tile complete the hand?
   const newHand = [...hand, discard];
-  return checkWin(newHand);
+  if (!checkWin(newHand)) return false;
+
+  // 2. Furiten Check: Is the winning tile in my discards?
+  // Note: Furiten rule says "If ANY of your waiting tiles are in your discard, you cannot Ron on ANY tile."
+  const waitingTiles = getWaitingTiles(hand);
+
+  const isFuriten = waitingTiles.some(waitTile => {
+    return ownDiscards.some(discarded =>
+      discarded.suit === waitTile.suit && discarded.value === waitTile.value
+    );
+  });
+
+  return !isFuriten;
 };
 
 export const getChiCombinations = (hand: Tile[], discard: Tile): Tile[][] => {

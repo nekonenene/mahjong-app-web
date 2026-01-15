@@ -38,6 +38,7 @@ export interface GameState {
   gameStatus: 'menu' | 'playing' | 'ended'; // Added 'menu'
   winner: Player | null;
   winningHand: Tile[] | null;
+  yakuResult?: { name: string; han: number }[] | null;
 
   // New Fields
   gameMode: GameMode;
