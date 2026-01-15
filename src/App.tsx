@@ -720,49 +720,92 @@ const App: React.FC = () => {
 
         {/* Discards Area */}
         <div className="discards-area" style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
-          {/* Helper for Target highlighting */}
-          {/* If gameState.lastDiscardedTile exists and turnState is interrupt_check, we highlight it */}
+          {/* Discad Grid Params: 6 columns. Tile visual width ~40px. 
+               Container Width approx (40+2)*6 = 252px. 
+           */}
 
-          {/* Player 1 (Bottom) */}
-          <div style={{ position: 'absolute', bottom: 130, left: '50%', transform: 'translateX(-50%)', display: 'flex', flexWrap: 'wrap', width: 340, justifyContent: 'center', gap: 2 }}>
+          {/* Player 0 (Bottom) */}
+          <div style={{
+            position: 'absolute', bottom: 180, left: '50%', transform: 'translateX(-50%)',
+            display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 4, width: 260,
+            justifyItems: 'center', pointerEvents: 'none'
+          }}>
             {gameState.players[0].discards.map((t, i) => (
-              <div key={t.id} style={{ transform: `scale(0.8) ${gameState.players[0].riichiDiscardIndex === i ? 'rotate(90deg) translateY(10px)' : ''}`, position: 'relative' }}>
-                <Tile tile={t} />
+              <div key={t.id} style={{
+                position: 'relative', width: 40, height: 56 // Forced layout size
+              }}>
+                {/* Visual Scale */}
+                <div style={{ transform: 'scale(0.8)', transformOrigin: 'top left' }}>
+                  <Tile tile={t} />
+                </div>
+                {gameState.players[0].riichiDiscardIndex === i && (
+                  <div style={{ position: 'absolute', inset: 0, background: 'rgba(255,0,0,0.2)' /* Debug/Temp for riichi rotation */ }} />
+                  // Real Riichi rotation needs logic: usually you rotate the tile. 
+                  // For MVP, just rotation transform on the inner div?
+                  // If Riichi, rotate inner div 90deg.
+                )}
+                {/* Re-apply conditional rotation logic specifically */}
+                {gameState.players[0].riichiDiscardIndex === i && (
+                  <style>{`
+                      #tile-${t.id} { transform: scale(0.8) rotate(90deg) translate(0, 10px) !important; }
+                    `}</style>
+                )}
                 {gameState.lastDiscardedTile?.id === t.id && gameState.turnState === 'interrupt_check' && (
-                  <div style={{ position: 'absolute', inset: 0, border: '4px solid #ff5252', borderRadius: 6, boxShadow: '0 0 15px #ff5252' }} />
+                  <div style={{ position: 'absolute', inset: -5, border: '3px solid #ff5252', borderRadius: 4, zIndex: 10 }} />
                 )}
               </div>
             ))}
           </div>
-          {/* Player 2 (Right) */}
-          <div style={{ position: 'absolute', right: 130, top: '50%', transform: 'translateY(-50%) rotate(-90deg)', display: 'flex', flexWrap: 'wrap', width: 340, justifyContent: 'center', gap: 2 }}>
-            {gameState.players[1].discards.map(t => (
-              <div key={t.id} style={{ transform: 'scale(0.8)', position: 'relative' }}>
-                <Tile tile={t} />
+
+          {/* Player 1 (Right) */}
+          <div style={{
+            position: 'absolute', right: 180, top: '50%', transform: 'translateY(-50%) rotate(-90deg)',
+            display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 4, width: 260,
+            justifyItems: 'center'
+          }}>
+            {gameState.players[1].discards.map((t, i) => (
+              <div key={t.id} style={{ position: 'relative', width: 40, height: 56 }}>
+                <div style={{ transform: 'scale(0.8)', transformOrigin: 'top left' }}>
+                  <Tile tile={t} />
+                </div>
                 {gameState.lastDiscardedTile?.id === t.id && gameState.turnState === 'interrupt_check' && (
-                  <div style={{ position: 'absolute', inset: 0, border: '4px solid #ff5252', borderRadius: 6, boxShadow: '0 0 15px #ff5252' }} />
+                  <div style={{ position: 'absolute', inset: -5, border: '3px solid #ff5252', borderRadius: 4, zIndex: 10 }} />
                 )}
               </div>
             ))}
           </div>
-          {/* Player 3 (Top) */}
-          <div style={{ position: 'absolute', top: 130, left: '50%', transform: 'translateX(-50%) rotate(180deg)', display: 'flex', flexWrap: 'wrap', width: 340, justifyContent: 'center', gap: 2 }}>
-            {gameState.players[2].discards.map(t => (
-              <div key={t.id} style={{ transform: 'scale(0.8)', position: 'relative' }}>
-                <Tile tile={t} />
+
+          {/* Player 2 (Top) */}
+          <div style={{
+            position: 'absolute', top: 180, left: '50%', transform: 'translateX(-50%) rotate(180deg)',
+            display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 4, width: 260,
+            justifyItems: 'center'
+          }}>
+            {gameState.players[2].discards.map((t, i) => (
+              <div key={t.id} style={{ position: 'relative', width: 40, height: 56 }}>
+                <div style={{ transform: 'scale(0.8)', transformOrigin: 'top left' }}>
+                  <Tile tile={t} />
+                </div>
                 {gameState.lastDiscardedTile?.id === t.id && gameState.turnState === 'interrupt_check' && (
-                  <div style={{ position: 'absolute', inset: 0, border: '4px solid #ff5252', borderRadius: 6, boxShadow: '0 0 15px #ff5252' }} />
+                  <div style={{ position: 'absolute', inset: -5, border: '3px solid #ff5252', borderRadius: 4, zIndex: 10 }} />
                 )}
               </div>
             ))}
           </div>
-          {/* Player 4 (Left) */}
-          <div style={{ position: 'absolute', left: 130, top: '50%', transform: 'translateY(-50%) rotate(90deg)', display: 'flex', flexWrap: 'wrap', width: 340, justifyContent: 'center', gap: 2 }}>
-            {gameState.players[3].discards.map(t => (
-              <div key={t.id} style={{ transform: 'scale(0.8)', position: 'relative' }}>
-                <Tile tile={t} />
+
+          {/* Player 3 (Left) */}
+          <div style={{
+            position: 'absolute', left: 180, top: '50%', transform: 'translateY(-50%) rotate(90deg)',
+            display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 4, width: 260,
+            justifyItems: 'center'
+          }}>
+            {gameState.players[3].discards.map((t, i) => (
+              <div key={t.id} style={{ position: 'relative', width: 40, height: 56 }}>
+                <div style={{ transform: 'scale(0.8)', transformOrigin: 'top left' }}>
+                  <Tile tile={t} />
+                </div>
                 {gameState.lastDiscardedTile?.id === t.id && gameState.turnState === 'interrupt_check' && (
-                  <div style={{ position: 'absolute', inset: 0, border: '4px solid #ff5252', borderRadius: 6, boxShadow: '0 0 15px #ff5252' }} />
+                  <div style={{ position: 'absolute', inset: -5, border: '3px solid #ff5252', borderRadius: 4, zIndex: 10 }} />
                 )}
               </div>
             ))}
