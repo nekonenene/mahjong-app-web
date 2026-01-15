@@ -32,7 +32,7 @@ const App: React.FC = () => {
     });
 
     // Dealer draws the 14th tile
-    players[0].hand = sortHand([...players[0].hand, currentWall.shift()!]);
+    players[0].hand = [...players[0].hand, currentWall.shift()!];
 
     setGameState({
       wall: currentWall,
@@ -98,10 +98,19 @@ const App: React.FC = () => {
     // No sound for draw to keep it subtle, or could add soft slide sound?
 
     const newPlayers = [...state.players];
-    newPlayers[nextPlayerIndex] = {
-      ...newPlayers[nextPlayerIndex],
-      hand: sortHand([...newPlayers[nextPlayerIndex].hand, drawnTile])
-    };
+    if (nextPlayerIndex === 0) {
+      // Human: Append, don't sort yet (so we can see the drawn tile separated)
+      newPlayers[nextPlayerIndex] = {
+        ...newPlayers[nextPlayerIndex],
+        hand: [...newPlayers[nextPlayerIndex].hand, drawnTile]
+      };
+    } else {
+      // AI: Sort immediately
+      newPlayers[nextPlayerIndex] = {
+        ...newPlayers[nextPlayerIndex],
+        hand: sortHand([...newPlayers[nextPlayerIndex].hand, drawnTile])
+      };
+    }
 
     return {
       ...state,
@@ -121,7 +130,7 @@ const App: React.FC = () => {
     soundManager.playTileClick();
 
     // Remove from hand, add to discards
-    currentPlayer.hand = currentPlayer.hand.filter(t => t.id !== tileId);
+    currentPlayer.hand = sortHand(currentPlayer.hand.filter(t => t.id !== tileId));
     currentPlayer.discards.push(tileToDiscard);
 
     const newPlayers = [...gameState.players];
