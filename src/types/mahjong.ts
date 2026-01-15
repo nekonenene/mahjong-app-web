@@ -31,6 +31,7 @@ export interface Player {
   isDealer: boolean;
   score: number;
   isRiichi: boolean;
+  isDoubleRiichi: boolean; // First turn Riichi
   riichiDiscardIndex: number | null; // Index of the tile stored in discards that was the declaration
 }
 

@@ -24,10 +24,10 @@ const App: React.FC = () => {
 
     // Simple 4-player setup
     const players: Player[] = [
-      { id: 'player1', name: 'You', hand: [], discards: [], melds: [], isDealer: true, score: 25000, isRiichi: false, riichiDiscardIndex: null },
-      { id: 'player2', name: 'CPU 1', hand: [], discards: [], melds: [], isDealer: false, score: 25000, isRiichi: false, riichiDiscardIndex: null },
-      { id: 'player3', name: 'CPU 2', hand: [], discards: [], melds: [], isDealer: false, score: 25000, isRiichi: false, riichiDiscardIndex: null },
-      { id: 'player4', name: 'CPU 3', hand: [], discards: [], melds: [], isDealer: false, score: 25000, isRiichi: false, riichiDiscardIndex: null },
+      { id: 'player1', name: 'You', hand: [], discards: [], melds: [], isDealer: true, score: 25000, isRiichi: false, isDoubleRiichi: false, riichiDiscardIndex: null },
+      { id: 'player2', name: 'CPU 1', hand: [], discards: [], melds: [], isDealer: false, score: 25000, isRiichi: false, isDoubleRiichi: false, riichiDiscardIndex: null },
+      { id: 'player3', name: 'CPU 2', hand: [], discards: [], melds: [], isDealer: false, score: 25000, isRiichi: false, isDoubleRiichi: false, riichiDiscardIndex: null },
+      { id: 'player4', name: 'CPU 3', hand: [], discards: [], melds: [], isDealer: false, score: 25000, isRiichi: false, isDoubleRiichi: false, riichiDiscardIndex: null },
     ];
 
     // Deal 13 tiles to each
@@ -304,11 +304,17 @@ const App: React.FC = () => {
 
       if (!struct) return; // Should not happen if checkWin passed
 
+      // Tenhou/Chiihou Check
+      const noMeldsOnTable = gameState.players.every(p => p.melds.length === 0);
+      const me = gameState.players[0];
+      const isTenhou = me.isDealer && me.discards.length === 0 && noMeldsOnTable;
+      const isChiihou = !me.isDealer && me.discards.length === 0 && noMeldsOnTable;
+
       const yakuList = evaluateYaku(
         hand,
         gameState.players[0].melds,
         hand[hand.length - 1], // Last drawn tile
-        false, // Tsumo
+        false, // Tsumo (winning tile source is self, so checkWin arg. But evaluateYaku isTsumo arg is separate)
         gameState.players[0].isDealer,
         2, // Round Wind
         1, // Seat Wind
@@ -316,14 +322,14 @@ const App: React.FC = () => {
         struct,
         // Flags
         gameState.players[0].isRiichi,
-        false, // isDoubleRiichi (TODO)
+        gameState.players[0].isDoubleRiichi,
         true, // isTsumo
         false, // isIppatsu
         false, // isRinshan
         gameState.wall.length === 0, // isHaitei
         false, // isHoutei
-        false, // isTenhou (TODO)
-        false, // isChiihou (TODO)
+        isTenhou,
+        isChiihou,
         false // isChankan
       );
 
@@ -363,8 +369,13 @@ const App: React.FC = () => {
     const me = gameState.players[0];
     if (me.score < 1000) return;
 
+    // Double Riichi Check: First turn (no discards by me) + No melds on table
+    const isFirstTurn = me.discards.length === 0;
+    const noMeldsOnTable = gameState.players.every(p => p.melds.length === 0);
+    const isDouble = isFirstTurn && noMeldsOnTable;
+
     const newPlayers = [...gameState.players];
-    newPlayers[0] = { ...me, isRiichi: true, score: me.score - 1000 };
+    newPlayers[0] = { ...me, isRiichi: true, isDoubleRiichi: isDouble, score: me.score - 1000 };
 
     // In a real game, you declare Riichi THEN discard.
     // Here, we just set the status. The UI should force the player to discard properly (and only valid ones? - MVP: Just set status)
@@ -527,7 +538,7 @@ const App: React.FC = () => {
         struct,
         // Flags
         winner.isRiichi, // isRiichi
-        false, // isDoubleRiichi (TODO)
+        winner.isDoubleRiichi,
         false, // isTsumo
         false, // isIppatsu
         false, // isRinshan
