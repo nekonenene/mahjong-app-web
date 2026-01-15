@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import type { Tile as TileType, GameState, Player, GameMode } from './types/mahjong';
-import { createWall, shuffleWall, sortHand, checkWin, canPon, canChi, canKan, canRon } from './logic/engine';
+import { createWall, shuffleWall, sortHand, checkWin, canPon, canChi, canKan, canRon, getChiCombinations } from './logic/engine';
 import { getDiscardTile } from './logic/ai';
 import { soundManager } from './logic/audio';
 import Tile from './components/Tile';
@@ -10,6 +10,7 @@ import './index.css';
 
 const App: React.FC = () => {
   const [gameState, setGameState] = useState<GameState | null>(null);
+  const [chiCandidates, setChiCandidates] = useState<TileType[][] | null>(null);
 
   // Initial load - show menu
   useEffect(() => {
@@ -215,10 +216,11 @@ const App: React.FC = () => {
     }
   };
 
-  const handleNaki = (action: 'ron' | 'pon' | 'chi' | 'kan' | 'skip') => {
+  const handleNaki = (action: 'ron' | 'pon' | 'chi' | 'kan' | 'skip', selectedChiCombo?: TileType[]) => {
     if (!gameState || !gameState.pendingAction) return;
 
     if (action === 'skip') {
+      setChiCandidates(null);
       setGameState(prev => {
         if (!prev) return null;
         return advanceTurn({
@@ -273,42 +275,33 @@ const App: React.FC = () => {
       const discard = gameState.lastDiscardedTile!;
       const hand = gameState.players[0].hand;
 
-      // Simplified Chi: Auto-pick first valid sequence
-      const v = discard.value;
-      const s = discard.suit;
-      let matchTiles: TileType[] = [];
+      // If combo provided (secondary call), use it.
+      if (selectedChiCombo) {
+        setChiCandidates(null);
+        const matchTiles = selectedChiCombo;
+        const meldTiles = sortHand([...matchTiles, discard]);
+        // Important: filter out exactly the tiles IDs used
+        const remainingHand = hand.filter(t => !matchTiles.some(m => m.id === t.id));
 
-      // Check N-2, N-1
-      const c1 = hand.find(t => t.suit === s && t.value === v - 2);
-      const c2 = hand.find(t => t.suit === s && t.value === v - 1);
-
-      if (c1 && c2) matchTiles = [c1, c2];
-      else {
-        // Check N-1, N+1
-        const c3 = hand.find(t => t.suit === s && t.value === v - 1);
-        const c4 = hand.find(t => t.suit === s && t.value === v + 1);
-        if (c3 && c4) matchTiles = [c3, c4];
-        else {
-          // Check N+1, N+2
-          const c5 = hand.find(t => t.suit === s && t.value === v + 1);
-          const c6 = hand.find(t => t.suit === s && t.value === v + 2);
-          if (c5 && c6) matchTiles = [c5, c6];
-        }
+        const newPlayers = [...gameState.players];
+        newPlayers[0] = { ...newPlayers[0], hand: remainingHand, melds: [...newPlayers[0].melds, { type: 'chi', tiles: meldTiles }] };
+        const discarderIdx = gameState.currentPlayerIndex;
+        newPlayers[discarderIdx].discards = newPlayers[discarderIdx].discards.slice(0, -1);
+        setGameState(prev => prev ? { ...prev, players: newPlayers, currentPlayerIndex: 0, turnState: 'discarding', pendingAction: null, lastDiscardedTile: null } : null);
+        return;
       }
 
-      if (matchTiles.length < 2) return;
-      const meldTiles = sortHand([...matchTiles, discard]);
-      const remainingHand = hand.filter(t => !matchTiles.some(m => m.id === t.id));
+      // First click: Calculate combos
+      const combos = getChiCombinations(hand, discard);
+      if (combos.length === 0) return; // Should not happen
 
-      const newPlayers = [...gameState.players];
-      newPlayers[0] = { ...newPlayers[0], hand: remainingHand, melds: [...newPlayers[0].melds, { type: 'chi', tiles: meldTiles }] };
-
-      const discarderIdx = gameState.currentPlayerIndex;
-      newPlayers[discarderIdx].discards = newPlayers[discarderIdx].discards.slice(0, -1);
-
-      setGameState(prev => prev ? {
-        ...prev, players: newPlayers, currentPlayerIndex: 0, turnState: 'discarding', pendingAction: null, lastDiscardedTile: null
-      } : null);
+      if (combos.length === 1) {
+        // Auto-select if only 1
+        handleNaki('chi', combos[0]);
+      } else {
+        // Show selection UI
+        setChiCandidates(combos);
+      }
 
     } else if (action === 'kan') {
       const discard = gameState.lastDiscardedTile!;
@@ -435,21 +428,52 @@ const App: React.FC = () => {
 
         {/* Discards Area */}
         <div className="discards-area" style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
+          {/* Helper for Target highlighting */}
+          {/* If gameState.lastDiscardedTile exists and turnState is interrupt_check, we highlight it */}
+
           {/* Player 1 (Bottom) */}
           <div style={{ position: 'absolute', bottom: 130, left: '50%', transform: 'translateX(-50%)', display: 'flex', flexWrap: 'wrap', width: 340, justifyContent: 'center', gap: 2 }}>
-            {gameState.players[0].discards.map(t => <div key={t.id} style={{ transform: 'scale(0.8)' }}><Tile tile={t} /></div>)}
+            {gameState.players[0].discards.map(t => (
+              <div key={t.id} style={{ transform: 'scale(0.8)', position: 'relative' }}>
+                <Tile tile={t} />
+                {gameState.lastDiscardedTile?.id === t.id && gameState.turnState === 'interrupt_check' && (
+                  <div style={{ position: 'absolute', inset: 0, border: '4px solid #ff5252', borderRadius: 6, boxShadow: '0 0 15px #ff5252' }} />
+                )}
+              </div>
+            ))}
           </div>
           {/* Player 2 (Right) */}
           <div style={{ position: 'absolute', right: 130, top: '50%', transform: 'translateY(-50%) rotate(-90deg)', display: 'flex', flexWrap: 'wrap', width: 340, justifyContent: 'center', gap: 2 }}>
-            {gameState.players[1].discards.map(t => <div key={t.id} style={{ transform: 'scale(0.8)' }}><Tile tile={t} /></div>)}
+            {gameState.players[1].discards.map(t => (
+              <div key={t.id} style={{ transform: 'scale(0.8)', position: 'relative' }}>
+                <Tile tile={t} />
+                {gameState.lastDiscardedTile?.id === t.id && gameState.turnState === 'interrupt_check' && (
+                  <div style={{ position: 'absolute', inset: 0, border: '4px solid #ff5252', borderRadius: 6, boxShadow: '0 0 15px #ff5252' }} />
+                )}
+              </div>
+            ))}
           </div>
           {/* Player 3 (Top) */}
           <div style={{ position: 'absolute', top: 130, left: '50%', transform: 'translateX(-50%) rotate(180deg)', display: 'flex', flexWrap: 'wrap', width: 340, justifyContent: 'center', gap: 2 }}>
-            {gameState.players[2].discards.map(t => <div key={t.id} style={{ transform: 'scale(0.8)' }}><Tile tile={t} /></div>)}
+            {gameState.players[2].discards.map(t => (
+              <div key={t.id} style={{ transform: 'scale(0.8)', position: 'relative' }}>
+                <Tile tile={t} />
+                {gameState.lastDiscardedTile?.id === t.id && gameState.turnState === 'interrupt_check' && (
+                  <div style={{ position: 'absolute', inset: 0, border: '4px solid #ff5252', borderRadius: 6, boxShadow: '0 0 15px #ff5252' }} />
+                )}
+              </div>
+            ))}
           </div>
           {/* Player 4 (Left) */}
           <div style={{ position: 'absolute', left: 130, top: '50%', transform: 'translateY(-50%) rotate(90deg)', display: 'flex', flexWrap: 'wrap', width: 340, justifyContent: 'center', gap: 2 }}>
-            {gameState.players[3].discards.map(t => <div key={t.id} style={{ transform: 'scale(0.8)' }}><Tile tile={t} /></div>)}
+            {gameState.players[3].discards.map(t => (
+              <div key={t.id} style={{ transform: 'scale(0.8)', position: 'relative' }}>
+                <Tile tile={t} />
+                {gameState.lastDiscardedTile?.id === t.id && gameState.turnState === 'interrupt_check' && (
+                  <div style={{ position: 'absolute', inset: 0, border: '4px solid #ff5252', borderRadius: 6, boxShadow: '0 0 15px #ff5252' }} />
+                )}
+              </div>
+            ))}
           </div>
         </div>
 
@@ -500,20 +524,33 @@ const App: React.FC = () => {
 
             {/* Naki / Ron Buttons */}
             {gameState.turnState === 'interrupt_check' && gameState.pendingAction?.actorIndex === 0 && (
-              <div style={{ position: 'absolute', top: -80, left: '50%', transform: 'translateX(-50%)', display: 'flex', gap: 10, zIndex: 100 }}>
-                {gameState.pendingAction.canRon && (
-                  <button className="naki-btn ron" onClick={() => handleNaki('ron')}>RON</button>
+              <div style={{ position: 'absolute', top: -80, left: '50%', transform: 'translateX(-50%)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10, zIndex: 100 }}>
+                {chiCandidates ? (
+                  <div style={{ display: 'flex', gap: 10 }}>
+                    {chiCandidates.map((combo, i) => (
+                      <button key={i} className="naki-btn" onClick={() => handleNaki('chi', combo)}>
+                        {combo[0].value}-{combo[1].value}
+                      </button>
+                    ))}
+                    <button className="naki-btn skip" onClick={() => setChiCandidates(null)}>Back</button>
+                  </div>
+                ) : (
+                  <div style={{ display: 'flex', gap: 10 }}>
+                    {gameState.pendingAction.canRon && (
+                      <button className="naki-btn ron" onClick={() => handleNaki('ron')}>RON</button>
+                    )}
+                    {gameState.pendingAction.canPon && (
+                      <button className="naki-btn" onClick={() => handleNaki('pon')}>PON</button>
+                    )}
+                    {gameState.pendingAction.canChi && (
+                      <button className="naki-btn" onClick={() => handleNaki('chi')}>CHI</button>
+                    )}
+                    {gameState.pendingAction.canKan && (
+                      <button className="naki-btn" onClick={() => handleNaki('kan')}>KAN</button>
+                    )}
+                    <button className="naki-btn skip" onClick={() => handleNaki('skip')}>SKIP</button>
+                  </div>
                 )}
-                {gameState.pendingAction.canPon && (
-                  <button className="naki-btn" onClick={() => handleNaki('pon')}>PON</button>
-                )}
-                {gameState.pendingAction.canChi && (
-                  <button className="naki-btn" onClick={() => handleNaki('chi')}>CHI</button>
-                )}
-                {gameState.pendingAction.canKan && (
-                  <button className="naki-btn" onClick={() => handleNaki('kan')}>KAN</button>
-                )}
-                <button className="naki-btn skip" onClick={() => handleNaki('skip')}>SKIP</button>
               </div>
             )}
           </AnimatePresence>

@@ -171,3 +171,30 @@ export const canRon = (hand: Tile[], discard: Tile): boolean => {
   const newHand = [...hand, discard];
   return checkWin(newHand);
 };
+
+export const getChiCombinations = (hand: Tile[], discard: Tile): Tile[][] => {
+  if (discard.suit === 'wind' || discard.suit === 'dragon') return [];
+
+  const v = discard.value;
+  const s = discard.suit;
+  const combos: Tile[][] = [];
+
+  const find = (val: number) => hand.find(t => t.suit === s && t.value === val);
+
+  // Check N-2, N-1
+  const c1 = find(v - 2);
+  const c2 = find(v - 1);
+  if (c1 && c2) combos.push([c1, c2]);
+
+  // Check N-1, N+1
+  const c3 = find(v - 1);
+  const c4 = find(v + 1);
+  if (c3 && c4) combos.push([c3, c4]);
+
+  // Check N+1, N+2
+  const c5 = find(v + 1);
+  const c6 = find(v + 2);
+  if (c5 && c6) combos.push([c5, c6]);
+
+  return combos;
+};
