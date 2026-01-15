@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import type { Tile as TileType, GameState, Player, GameMode, Meld } from './types/mahjong';
-import { createWall, shuffleWall, sortHand, checkWin, canPon, canChi, canKan, canRon, getChiCombinations, canRiichi, checkTenpai, getWinningStructure, getAnkanCandidates, getKakanCandidates } from './logic/engine';
+import { createWall, shuffleWall, sortHand, checkWin, canPon, canChi, canKan, canRon, getChiCombinations, canRiichi, checkTenpai, getWaitingTiles, getWinningStructure, getAnkanCandidates, getKakanCandidates } from './logic/engine';
 import { evaluateYaku } from './logic/yaku';
 import { calculateScore, estimateFu } from './logic/scoring';
 import { getDiscardTile } from './logic/ai';
@@ -837,31 +837,39 @@ const App: React.FC = () => {
           >
             <h1>{gameState.winner ? `${gameState.winner.name} Wins!` : 'Ryuukyoku (Draw)'}</h1>
 
-            {/* Yaku Display */}
-            <div style={{ background: 'rgba(0,0,0,0.5)', padding: 15, borderRadius: 8, marginBottom: 20, minWidth: 200 }}>
-              {gameState.yakuResult && gameState.yakuResult.length > 0 ? (
-                gameState.yakuResult.map((y, i) => (
-                  <div key={i} style={{ display: 'flex', justifyContent: 'space-between', color: '#fff' }}>
-                    <span>{y.name}</span>
-                    <span>{y.han} Han</span>
+            {gameState.winner ? (
+              <>
+                {/* Yaku Display */}
+                <div style={{ background: 'rgba(0,0,0,0.5)', padding: 15, borderRadius: 8, marginBottom: 20, minWidth: 200 }}>
+                  {gameState.yakuResult && gameState.yakuResult.length > 0 ? (
+                    gameState.yakuResult.map((y, i) => (
+                      <div key={i} style={{ display: 'flex', justifyContent: 'space-between', color: '#fff' }}>
+                        <span>{y.name}</span>
+                        <span>{y.han} Han</span>
+                      </div>
+                    ))
+                  ) : (
+                    <div style={{ color: '#aaa' }}>No Yaku</div>
+                  )}
+                  <div style={{ borderTop: '1px solid #999', marginTop: 10, paddingTop: 5, textAlign: 'right', fontWeight: 'bold' }}>
+                    Total: {gameState.yakuResult?.reduce((sum, y) => sum + y.han, 0) || 0} Han
                   </div>
-                ))
-              ) : (
-                <div style={{ color: '#aaa' }}>No Yaku (Kui-tan disabled?)</div>
-              )}
-              <div style={{ borderTop: '1px solid #999', marginTop: 10, paddingTop: 5, textAlign: 'right', fontWeight: 'bold' }}>
-                Total: {gameState.yakuResult?.reduce((sum, y) => sum + y.han, 0) || 0} Han
-              </div>
-            </div>
+                </div>
 
-            <motion.div
-              style={{ display: 'flex', gap: 8, marginBottom: 40 }}
-              initial={{ scale: 0.8 }}
-              animate={{ scale: 1 }}
-              transition={{ type: "spring", stiffness: 200 }}
-            >
-              {gameState.winningHand?.map(t => <Tile key={t.id} tile={t} />)}
-            </motion.div>
+                <motion.div
+                  style={{ display: 'flex', gap: 8, marginBottom: 40 }}
+                  initial={{ scale: 0.8 }}
+                  animate={{ scale: 1 }}
+                  transition={{ type: "spring", stiffness: 200 }}
+                >
+                  {gameState.winningHand?.map(t => <Tile key={t.id} tile={t} />)}
+                </motion.div>
+              </>
+            ) : (
+              <div style={{ marginBottom: 40, fontSize: '1.2rem', color: '#ccc', background: 'rgba(0,0,0,0.3)', padding: '10px 20px', borderRadius: 8 }}>
+                {gameState.scoreBreakdown?.yakuLevel || "Exhaustive Draw"}
+              </div>
+            )}
             <button className="btn-primary" onClick={handleNextHand}>
               Next Hand
             </button>
@@ -876,6 +884,38 @@ const App: React.FC = () => {
             Toggle Sound
           </button>
         </div>
+
+        {/* DEBUG INFO PANEL (Human) */}
+        {gameState.isDebugMode && (
+          <div style={{ position: 'absolute', top: 60, left: 20, background: 'rgba(0,0,0,0.85)', color: '#0f0', padding: 10, borderRadius: 5, fontSize: '0.75rem', fontFamily: 'monospace', pointerEvents: 'none', zIndex: 9999, border: '1px solid #004400', minWidth: 200 }}>
+            <div style={{ borderBottom: '1px solid #333', marginBottom: 5, paddingBottom: 2, fontWeight: 'bold' }}>DEBUG INFO</div>
+            <div>Phase: <span style={{ color: '#fff' }}>{gameState.turnState}</span></div>
+            <div>ActionType: <span style={{ color: '#fff' }}>{gameState.lastActionType || 'N/A'}</span></div>
+            <div>Wall: {gameState.wall.length} | Honba: {gameState.honba}</div>
+            <div>Active: P{gameState.currentPlayerIndex + 1}</div>
+
+            <div style={{ marginTop: 5, borderTop: '1px solid #333', paddingTop: 2 }}>
+              <div>Human Tenpai:
+                {checkTenpai(gameState.players[0].hand, gameState.players[0].melds)
+                  ? <span style={{ color: '#ffecb3', fontWeight: 'bold' }}> YES</span>
+                  : <span style={{ color: '#888' }}> NO</span>
+                }
+              </div>
+              {checkTenpai(gameState.players[0].hand, gameState.players[0].melds) && (
+                <div style={{ wordBreak: 'break-all' }}>
+                  Machi: <span style={{ color: '#fff' }}>
+                    {getWaitingTiles(gameState.players[0].hand, gameState.players[0].melds)
+                      .map(t => `${t.value}${t.suit[0]}`)
+                      .join(', ')}
+                  </span>
+                </div>
+              )}
+            </div>
+            <div style={{ marginTop: 5, color: '#888' }}>
+              Melds: {gameState.players[0].melds.length}
+            </div>
+          </div>
+        )}
 
         {/* Center Info Panel */}
         <div className="info-panel">
