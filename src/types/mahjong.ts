@@ -66,6 +66,7 @@ export interface GameState {
   gameStatus: 'playing' | 'ended';
   winner: Player | null;
   winningHand: Tile[] | null;
+  winningTile: Tile | null;
   yakuResult: YakuResult[] | null;
   scoreBreakdown: ScoreBreakdown | null;
   gameMode: GameMode;

@@ -546,6 +546,7 @@ const App: React.FC = () => {
         gameStatus: 'ended',
         winner: prev.players[0],
         winningHand: prev.players[0].hand,
+        winningTile: hand[hand.length - 1], // Last drawn tile
         yakuResult: yakuList,
         scoreBreakdown: { ...scoreData, han, fu },
         players: newPlayers, // Apply score update
@@ -872,6 +873,7 @@ const App: React.FC = () => {
         gameStatus: 'ended',
         winner: winner,
         winningHand: newHand,
+        winningTile: gameState.lastDiscardedTile,
         yakuResult: yakuList,
         scoreBreakdown: { ...scoreData, han, fu },
         players: newPlayers,
@@ -1368,10 +1370,27 @@ const App: React.FC = () => {
 
                   {/* Winning Hand */}
                   {/* Winning Hand (Closed + Melds) */}
+                  {/* Winning Hand (Closed + Winning Tile + Melds) */}
                   <div style={{ display: 'flex', gap: 10, margin: '20px 0', alignItems: 'flex-end' }}>
+
+                    {/* Closed Hand (excluding winning tile) */}
                     <div style={{ display: 'flex', gap: 2 }}>
-                      {gameState.winningHand?.map((t, i) => <Tile key={`${t.id}-${i}`} tile={t} />)}
+                      {gameState.winningHand
+                        ?.filter(t => !gameState.winningTile || t.id !== gameState.winningTile.id)
+                        .map((t, i) => <Tile key={`${t.id}-${i}`} tile={t} />)
+                      }
                     </div>
+
+                    {/* Winning Tile (Highlighted) */}
+                    {gameState.winningTile && (
+                      <div style={{ margin: '0 10px', transform: 'scale(1.2)', zIndex: 10, filter: 'drop-shadow(0 0 8px #ffd700)' }}>
+                        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                          <span style={{ fontSize: '0.8rem', color: '#ffd700', marginBottom: 5, fontWeight: 'bold' }}>WIN</span>
+                          <Tile tile={gameState.winningTile} />
+                        </div>
+                      </div>
+                    )}
+
                     {/* Melds */}
                     {gameState.winner.melds.length > 0 && (
                       <div style={{ display: 'flex', gap: 10 }}>
