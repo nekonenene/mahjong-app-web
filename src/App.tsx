@@ -67,6 +67,17 @@ const App: React.FC = () => {
     setGameState(null);
   };
 
+  // Helpers
+  const getPlayerWind = (playerIndex: number, dealerIndex: number) => {
+    // 0=East, 1=South, 2=West, 3=North
+    // (player - dealer + 4) % 4
+    return (playerIndex - dealerIndex + 4) % 4;
+  };
+
+  const getWindName = (windIndex: number) => {
+    return ['東', '南', '西', '北'][windIndex];
+  };
+
   // Riichi Auto-Turn Handling (Human)
   useEffect(() => {
     if (!gameState || gameState.gameStatus !== 'playing') return;
@@ -650,41 +661,61 @@ const App: React.FC = () => {
 
         {/* Center Info Panel */}
         <div className="info-panel">
-          <div style={{ color: '#888', fontSize: '0.9rem', marginBottom: 5 }}>WALL TILES</div>
-          <div style={{ fontSize: '1.5rem', fontWeight: 'bold', color: '#fff', marginBottom: 20 }}>{gameState.wall.length}</div>
+          <div style={{ color: '#aaa', fontSize: '0.8rem', letterSpacing: 1, marginBottom: 5 }}>
+            {gameState.gameMode === 'east' ? 'EAST ROUND' : 'SOUTH ROUND'} {gameState.currentRound}
+          </div>
+          <div style={{ fontSize: '1.2rem', fontWeight: 'bold', color: '#fff', marginBottom: 15, borderBottom: '1px solid #444', paddingBottom: 5, width: '80%', textAlign: 'center' }}>
+            {gameState.wall.length} Tiles
+          </div>
 
-          <div style={{ marginBottom: 20, textAlign: 'center' }}>
-            <div style={{ color: '#aaa', fontSize: '0.8rem', marginBottom: 5 }}>DORA</div>
-            <div style={{ display: 'flex', justifyContent: 'center', gap: 5 }}>
+          <div style={{ marginBottom: 15, textAlign: 'center' }}>
+            <div style={{ color: '#aaa', fontSize: '0.7rem', marginBottom: 2 }}>DORA</div>
+            <div style={{ display: 'flex', justifyContent: 'center', gap: 4 }}>
               {gameState.doraIndicators.map(t => (
                 <div key={t.id} style={{ transform: 'scale(0.8)' }}><Tile tile={t} /></div>
               ))}
-              {/* Placeholder for potential other doras if we had Kan */}
-              <div style={{ width: 34, height: 48, background: '#111', border: '1px solid #333', borderRadius: 4 }} />
             </div>
           </div>
 
           <div className={`turn-indicator ${gameState.currentPlayerIndex === 0 ? 'turn-active' : ''}`}>
             YOUR TURN
           </div>
-          {gameState.currentPlayerIndex !== 0 && (
-            <div style={{ color: '#666', fontSize: '0.8rem', marginTop: 10 }}>
-              {gameState.players[gameState.currentPlayerIndex].name} Thinking...
-            </div>
-          )}
+        </div>
 
-          <div style={{ marginTop: 20, fontSize: '0.8rem', color: '#aaa', borderTop: '1px solid #444', paddingTop: 10 }}>
-            {gameState.gameMode === 'east' ? 'Tonpuu (East)' : 'Hanchan (South)'}
-            <br />Round {gameState.currentRound}
+        {/* Player Info - P0 (Bottom - YOU) */}
+        <div className="player-info p0">
+          <div className="player-wind">{getWindName(getPlayerWind(0, gameState.players.findIndex(p => p.isDealer)))}</div>
+          <div className="player-details">
+            <div className="player-name">YOU</div>
+            <div className="player-score">{gameState.players[0].score}</div>
           </div>
+        </div>
 
-          {/* Riichi Sticks */}
-          <div style={{ marginTop: 10, display: 'flex', justifyContent: 'center', gap: 5 }}>
-            {gameState.players.filter(p => p.isRiichi).map((_, i) => (
-              <div key={i} style={{ width: 40, height: 6, background: '#e91e63', borderRadius: 3, boxShadow: '0 0 5px #e91e63' }} title="1000 point stick" />
-            ))}
+        {/* Player Info - P1 (Right) */}
+        <div className="player-info p1">
+          <div className="player-wind">{getWindName(getPlayerWind(1, gameState.players.findIndex(p => p.isDealer)))}</div>
+          <div className="player-details">
+            <div className="player-name">CPU 1</div>
+            <div className="player-score">{gameState.players[1].score}</div>
           </div>
+        </div>
 
+        {/* Player Info - P2 (Top) */}
+        <div className="player-info p2">
+          <div className="player-wind">{getWindName(getPlayerWind(2, gameState.players.findIndex(p => p.isDealer)))}</div>
+          <div className="player-details">
+            <div className="player-name">CPU 2</div>
+            <div className="player-score">{gameState.players[2].score}</div>
+          </div>
+        </div>
+
+        {/* Player Info - P3 (Left) */}
+        <div className="player-info p3">
+          <div className="player-wind">{getWindName(getPlayerWind(3, gameState.players.findIndex(p => p.isDealer)))}</div>
+          <div className="player-details">
+            <div className="player-name">CPU 3</div>
+            <div className="player-score">{gameState.players[3].score}</div>
+          </div>
         </div>
 
         {/* Discards Area */}
