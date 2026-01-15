@@ -96,8 +96,9 @@ export const getWinningStructure = (tiles: Tile[], melds: Meld[] = []): HandStru
 
   // 3. Standard (4 sets + 1 pair)
   // We need to parse the 'tiles' (hand) into sets, respecting existing 'melds'.
-  // Total should be 14.
-  if (allTiles.length !== 14) return null;
+  // Total should be 14 + KANS.
+  const kanCount = melds.filter(m => m.type === 'kan' || m.type === 'ankan').length;
+  if (allTiles.length !== 14 + kanCount) return null;
 
   // Remove melds from consideration, we just need to verify the *remaining* tiles form sets/pair.
   // However, the input `tiles` usually includes the winning tile.
