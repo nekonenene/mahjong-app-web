@@ -63,6 +63,7 @@ const App: React.FC = () => {
       riichiSticks: 0,
       turnState: 'discarding',
       doraIndicators: [doraIndicator],
+      uraDoraIndicators: [currentWall.shift()!], // Consume for Ura
       pendingAction: null,
       isDebugMode: debug
     });
@@ -159,6 +160,7 @@ const App: React.FC = () => {
 
     // Dora
     const doraIndicator = currentWall.shift()!;
+    const uraDoraIndicator = currentWall.shift()!; // Simulate Dead Wall: Ura is under Dora
 
     setGameState({
       ...gameState,
@@ -178,6 +180,7 @@ const App: React.FC = () => {
       riichiSticks: nextLogic.riichiSticks,
       turnState: 'discarding',
       doraIndicators: [doraIndicator],
+      uraDoraIndicators: [uraDoraIndicator],
       pendingAction: null
     });
   };
@@ -578,6 +581,20 @@ const App: React.FC = () => {
     const newWall = [...gameState.wall];
     const rinshanTile = newWall.pop();
 
+    // Kan Dora Logic (Immediate flip for Ankan, or usually immediate for all in modern rules?
+    // Standard: Ankan = Immediate flip. Daiminkan/Kakan = Flip after discard (or immediate depending on rule).
+    // Let's implement IMMEDIATE flip for all for simplicity and excitement (often used in casual/online).
+    // Need to draw 2 tiles from wall for New Dora Ind + New Ura Ind.
+    // Wait, strictly these come from Dead Wall.
+    // In our simplified wall, let's just take from `newWall` (which is the live wall).
+    // If not enough tiles?
+    if (newWall.length < 2) {
+      // Game might end or just don't flip?
+      // Usually dead wall is maintained.
+    }
+    const newDoraInd = newWall.shift();
+    const newUraInd = newWall.shift();
+
     if (!rinshanTile) {
       setGameState(prev => prev ? { ...prev, gameStatus: 'ended' } : null);
       return;
@@ -592,7 +609,9 @@ const App: React.FC = () => {
       wall: newWall,
       players: newPlayers,
       turnState: 'discarding',
-      lastActionType: 'draw'
+      lastActionType: 'draw',
+      doraIndicators: newDoraInd ? [...prev.doraIndicators, newDoraInd] : prev.doraIndicators,
+      uraDoraIndicators: newUraInd ? [...prev.uraDoraIndicators, newUraInd] : prev.uraDoraIndicators
     } : null);
 
     const ankans = getAnkanCandidates(newMe.hand);
@@ -733,6 +752,10 @@ const App: React.FC = () => {
       const newWall = [...gameState.wall];
       const rinshanTile = newWall.pop();
 
+      // Kan Dora Logic (Immediate)
+      const newDoraInd = newWall.shift();
+      const newUraInd = newWall.shift();
+
       if (!rinshanTile) {
         setGameState(prev => prev ? { ...prev, gameStatus: 'ended' } : null);
         return;
@@ -758,7 +781,9 @@ const App: React.FC = () => {
         turnState: 'discarding',
         pendingAction: null,
         lastDiscardedTile: null,
-        lastActionType: 'draw'
+        lastActionType: 'draw',
+        doraIndicators: newDoraInd ? [...prev.doraIndicators, newDoraInd] : prev.doraIndicators,
+        uraDoraIndicators: newUraInd ? [...prev.uraDoraIndicators, newUraInd] : prev.uraDoraIndicators
       } : null);
 
       // Recursive Check
@@ -784,27 +809,31 @@ const App: React.FC = () => {
       const newHand = sortHand([...winner.hand, gameState.lastDiscardedTile!]);
       if (!struct) return;
 
+      // Calculate Effective Dora
+      const effectiveDora = winner.isRiichi
+        ? [...gameState.doraIndicators, ...gameState.uraDoraIndicators]
+        : gameState.doraIndicators;
+
       const yakuList = evaluateYaku(
-        winner.hand, // Pass ORIGINAL hand (uncombined) for separation logic
+        winner.hand,
         winner.melds,
         gameState.lastDiscardedTile!,
         true, // Ron
         winner.isDealer,
         2, // Round
         1,  // Seat
-        gameState.doraIndicators,
+        effectiveDora,
         struct,
-        // Flags
-        winner.isRiichi, // isRiichi
+        winner.isRiichi,
         winner.isDoubleRiichi,
         false, // isTsumo
         false, // isIppatsu
         false, // isRinshan
-        false, // isHaitei (Ron cannot be Haitei)
+        false, // isHaitei
         gameState.wall.length === 0, // isHoutei
         false, // isTenhou
         false, // isChiihou
-        false // isChankan (TODO)
+        false // isChankan
       );
 
       const han = yakuList.reduce((sum, y) => sum + y.han, 0);
@@ -1319,6 +1348,110 @@ const App: React.FC = () => {
             )
           ))}
         </div>
+        {/* Result Overlay */}
+        {gameState.gameStatus === 'ended' && (
+          <div style={{
+            position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.85)',
+            display: 'flex', justifyContent: 'center', alignItems: 'center',
+            zIndex: 1000
+          }}>
+            <div style={{
+              background: '#1a4d2e', padding: 40, borderRadius: 20,
+              border: '2px solid #ffd700', minWidth: 600,
+              display: 'flex', flexDirection: 'column', gap: 20, alignItems: 'center',
+              color: '#fff', boxShadow: '0 0 50px rgba(0,0,0,0.8)'
+            }}>
+              {gameState.winner ? (
+                <>
+                  <h1 style={{ fontSize: '3rem', margin: 0, color: '#ffd700', textShadow: '0 2px 4px rgba(0,0,0,0.5)' }}>WIN!</h1>
+                  <h2 style={{ fontSize: '1.5rem', margin: 0 }}>Winner: {gameState.winner.name}</h2>
+
+                  {/* Winning Hand */}
+                  {/* Winning Hand (Closed + Melds) */}
+                  <div style={{ display: 'flex', gap: 10, margin: '20px 0', alignItems: 'flex-end' }}>
+                    <div style={{ display: 'flex', gap: 2 }}>
+                      {gameState.winningHand?.map((t, i) => <Tile key={`${t.id}-${i}`} tile={t} />)}
+                    </div>
+                    {/* Melds */}
+                    {gameState.winner.melds.length > 0 && (
+                      <div style={{ display: 'flex', gap: 10 }}>
+                        {gameState.winner.melds.map((meld, i) => (
+                          <div key={i} style={{ display: 'flex', gap: 2, background: 'rgba(0,0,0,0.3)', padding: 5, borderRadius: 4 }}>
+                            {meld.tiles.map((t, j) => (
+                              <div key={`${t.id}-${j}`} style={{ transform: 'scale(0.9)', transformOrigin: 'bottom' }}>
+                                <Tile tile={t} />
+                              </div>
+                            ))}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Dora Info */}
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10, alignSelf: 'stretch', background: 'rgba(0,0,0,0.3)', padding: 15, borderRadius: 10 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                      <span style={{ width: 80, fontWeight: 'bold' }}>DORA:</span>
+                      <div style={{ display: 'flex', gap: 5 }}>
+                        {gameState.doraIndicators.map((t, i) => <div key={`${t.id}-${i}`} style={{ transform: 'scale(0.8)' }}><Tile tile={t} /></div>)}
+                      </div>
+                    </div>
+                    {gameState.winner.isRiichi && (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                        <span style={{ width: 80, fontWeight: 'bold', color: '#ffeb3b' }}>URA DORA:</span>
+                        <div style={{ display: 'flex', gap: 5 }}>
+                          {gameState.uraDoraIndicators.map((t, i) => (
+                            // Only show as many Ura as Dora (usually same count)
+                            i < gameState.doraIndicators.length && (
+                              <div key={`${t.id}-${i}`} style={{ transform: 'scale(0.8)' }}><Tile tile={t} /></div>
+                            )
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Yaku & Score */}
+                  <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%', alignItems: 'flex-start' }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                      {gameState.yakuResult?.map((y, i) => (
+                        <div key={i} style={{ fontSize: '1.2rem' }}>
+                          {y.name} <span style={{ opacity: 0.7 }}>({y.han} Han)</span>
+                        </div>
+                      ))}
+                    </div>
+                    <div style={{ textAlign: 'right' }}>
+                      <div style={{ fontSize: '1.5rem', fontWeight: 'bold' }}>
+                        {gameState.scoreBreakdown?.han} Han {gameState.scoreBreakdown?.fu} Fu
+                      </div>
+                      <div style={{ fontSize: '3rem', fontWeight: 'bold', color: '#ffd700' }}>
+                        {gameState.scoreBreakdown?.total} pts
+                      </div>
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <h1 style={{ fontSize: '3rem', margin: 0, color: '#aaa' }}>RYUUKYOKU (Draw)</h1>
+                  <div style={{ whiteSpace: 'pre-line', textAlign: 'center', fontSize: '1.2rem' }}>
+                    {gameState.scoreBreakdown?.yakuLevel}
+                  </div>
+                </>
+              )}
+
+              <button
+                onClick={handleNextHand}
+                style={{
+                  marginTop: 20, padding: '15px 40px', fontSize: '1.5rem',
+                  background: '#4caf50', color: 'white', border: 'none', borderRadius: 10,
+                  cursor: 'pointer', boxShadow: '0 5px 15px rgba(0,0,0,0.3)'
+                }}
+              >
+                Next Round
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -129,7 +129,7 @@ export const evaluateYaku = (
   // --- 1. Tanyao (All Simples) ---
   const hasTerminal = allTiles.some(isTerminalOrHonor);
   if (!hasTerminal) {
-    yakuList.push({ name: '断オ九 (Tanyao)', han: 1 });
+    yakuList.push({ name: '断么九 (Tanyao)', han: 1 });
   }
 
   // --- 2. Honitsu / Chinitsu ---

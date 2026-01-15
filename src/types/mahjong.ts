@@ -75,6 +75,7 @@ export interface GameState {
   riichiSticks: number;
   turnState: 'drawing' | 'discarding' | 'interrupt_check' | 'riichi_declaring';
   doraIndicators: Tile[];
+  uraDoraIndicators: Tile[];
   pendingAction: PendingAction | null;
   lastActionType?: 'draw' | 'discard' | 'call';
   isDebugMode: boolean;
