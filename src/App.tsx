@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import type { Tile as TileType, GameState, Player, GameMode, Meld } from './types/mahjong';
-import { createWall, shuffleWall, sortHand, checkWin, canPon, canChi, canKan, canRon, getChiCombinations, canRiichi, checkTenpai, getWinningStructure } from './logic/engine';
+import { createWall, shuffleWall, sortHand, checkWin, canPon, canChi, canKan, canRon, getChiCombinations, canRiichi, checkTenpai, getWinningStructure, getAnkanCandidates, getKakanCandidates } from './logic/engine';
 import { evaluateYaku } from './logic/yaku';
 import { calculateScore, estimateFu } from './logic/scoring';
 import { getDiscardTile } from './logic/ai';
@@ -14,6 +14,7 @@ import './index.css';
 const App: React.FC = () => {
   const [gameState, setGameState] = useState<GameState | null>(null);
   const [chiCandidates, setChiCandidates] = useState<TileType[][] | null>(null);
+  const [kanCandidates, setKanCandidates] = useState<TileType[] | null>(null);
 
   // Initial load - show menu
   useEffect(() => {
@@ -367,6 +368,15 @@ const App: React.FC = () => {
         ...newPlayers[nextPlayerIndex],
         hand: [...newPlayers[nextPlayerIndex].hand, drawnTile]
       };
+
+      // Check for Ankan / Kakan (Self Kan)
+      const ankans = getAnkanCandidates(newPlayers[nextPlayerIndex].hand);
+      const kakans = getKakanCandidates(newPlayers[nextPlayerIndex].hand, newPlayers[nextPlayerIndex].melds);
+      if (ankans.length > 0 || kakans.length > 0) {
+        setKanCandidates([...ankans, ...kakans]);
+      } else {
+        setKanCandidates(null);
+      }
     } else {
       // AI: Sort immediately
       newPlayers[nextPlayerIndex] = {
@@ -525,6 +535,60 @@ const App: React.FC = () => {
     }
   };
 
+  const handleSelfKan = (tile: TileType) => {
+    if (!gameState) return;
+
+    const me = gameState.players[0];
+    const isKakan = me.melds.some(m => m.type === 'pon' && m.tiles[0].value === tile.value && m.tiles[0].suit === tile.suit);
+
+    let newMelds = [...me.melds];
+    let newHand = [...me.hand];
+
+    if (isKakan) {
+      newMelds = newMelds.map(m => {
+        if (m.type === 'pon' && m.tiles[0].value === tile.value && m.tiles[0].suit === tile.suit) {
+          return { ...m, type: 'kan' as const, tiles: [...m.tiles, tile] };
+        }
+        return m;
+      });
+      newHand = newHand.filter(t => t.id !== tile.id);
+    } else {
+      const tilesToKan = newHand.filter(t => t.suit === tile.suit && t.value === tile.value);
+      if (tilesToKan.length !== 4) return;
+      newMelds.push({ type: 'ankan' as any, tiles: tilesToKan });
+      newHand = newHand.filter(t => t.suit !== tile.suit || t.value !== tile.value);
+    }
+
+    const newWall = [...gameState.wall];
+    const rinshanTile = newWall.pop();
+
+    if (!rinshanTile) {
+      setGameState(prev => prev ? { ...prev, gameStatus: 'ended' } : null);
+      return;
+    }
+
+    const newPlayers = [...gameState.players];
+    const newMe = { ...me, hand: [...newHand, rinshanTile], melds: newMelds };
+    newPlayers[0] = newMe;
+
+    setGameState(prev => prev ? {
+      ...prev,
+      wall: newWall,
+      players: newPlayers,
+      turnState: 'discarding'
+    } : null);
+
+    const ankans = getAnkanCandidates(newMe.hand);
+    const kakans = getKakanCandidates(newMe.hand, newMe.melds);
+    if (ankans.length > 0 || kakans.length > 0) {
+      setKanCandidates([...ankans, ...kakans]);
+    } else {
+      setKanCandidates(null);
+    }
+  };
+
+
+
   const handleRiichi = () => {
     if (!gameState || gameState.currentPlayerIndex !== 0) return;
     const me = gameState.players[0];
@@ -628,41 +692,48 @@ const App: React.FC = () => {
       const matchTiles = hand.filter(t => t.suit === discard.suit && t.value === discard.value);
       if (matchTiles.length < 3) return;
 
-      const meldTiles = [...matchTiles, discard];
+      const meldTiles = [...matchTiles, discard]; // 4 tiles
+      // Remove exactly the 3 match tiles using ID check
       const remainingHand = hand.filter(t => !matchTiles.some(m => m.id === t.id));
 
-      // Draw Rinshan (Replacement Tile)
-      // For simplicity in this MVP, we draw from the front of the wall (standard draw)
-      // instead of maintaining a strictly separate dead wall.
       const newWall = [...gameState.wall];
-      const rinshanTile = newWall.shift();
+      const rinshanTile = newWall.pop();
 
       if (!rinshanTile) {
-        // Wall empty, end game (Draw)
         setGameState(prev => prev ? { ...prev, gameStatus: 'ended' } : null);
         return;
       }
 
+      // Add Rinshan, Add Meld
+      // Daiminkan counts as open meld.
       const newPlayers = [...gameState.players];
-      newPlayers[0] = {
-        ...newPlayers[0],
-        hand: [...remainingHand, rinshanTile], // Add replacement tile
-        melds: [...newPlayers[0].melds, { type: 'kan', tiles: meldTiles }]
-      };
+      const me = { ...newPlayers[0] };
+      me.hand = [...remainingHand, rinshanTile];
+      me.melds = [...me.melds, { type: 'kan', tiles: meldTiles }];
+      newPlayers[0] = me;
 
+      // Remove from Discarder (visually, logic already processed discard)
       const discarderIdx = gameState.currentPlayerIndex;
       newPlayers[discarderIdx].discards = newPlayers[discarderIdx].discards.slice(0, -1);
 
       setGameState(prev => prev ? {
         ...prev,
+        wall: newWall,
         players: newPlayers,
-        wall: newWall, // Update wall
-        currentPlayerIndex: 0,
+        currentPlayerIndex: 0, // My turn
         turnState: 'discarding',
         pendingAction: null,
         lastDiscardedTile: null
       } : null);
 
+      // Recursive Check
+      const ankans = getAnkanCandidates(me.hand);
+      const kakans = getKakanCandidates(me.hand, me.melds);
+      if (ankans.length > 0 || kakans.length > 0) {
+        setKanCandidates([...ankans, ...kakans]);
+      } else {
+        setKanCandidates(null);
+      }
     } else if (action === 'ron') {
       soundManager.playWin();
       const winner = gameState.players[0];
@@ -1053,6 +1124,23 @@ const App: React.FC = () => {
                 </div>
               ))}
             </div>
+
+            {/* Self Kan Buttons */}
+            {gameState.currentPlayerIndex === 0 && kanCandidates && kanCandidates.length > 0 && (
+              <div style={{ position: 'absolute', top: -140, right: 180, display: 'flex', gap: 10, zIndex: 100 }}>
+                {kanCandidates.map((tile, i) => (
+                  <button
+                    key={i}
+                    className="naki-btn"
+                    onClick={() => handleSelfKan(tile)}
+                    style={{ background: '#673ab7' }}
+                  >
+                    KAN
+                  </button>
+                ))}
+                <button className="naki-btn skip" onClick={() => setKanCandidates(null)}>Skip</button>
+              </div>
+            )}
 
             {/* Naki / Ron Buttons */}
             {gameState.turnState === 'interrupt_check' && gameState.pendingAction?.actorIndex === 0 && (

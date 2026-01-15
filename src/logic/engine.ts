@@ -185,6 +185,42 @@ export const canKan = (hand: Tile[], discard: Tile): boolean => {
   return count >= 3;
 };
 
+// Find tiles in hand that can form a Closed Quad (Ankan)
+export const getAnkanCandidates = (hand: Tile[]): Tile[] => {
+  const counts: Record<string, Tile[]> = {};
+  hand.forEach(t => {
+    const key = `${t.suit}-${t.value}`;
+    if (!counts[key]) counts[key] = [];
+    counts[key].push(t);
+  });
+
+  const candidates: Tile[] = [];
+  Object.values(counts).forEach(group => {
+    if (group.length === 4) {
+      candidates.push(group[0]); // Return one representative
+    }
+  });
+  return candidates;
+};
+
+// Find tiles in hand that can be added to an Open Triplet (Kakan)
+export const getKakanCandidates = (hand: Tile[], melds: Meld[]): Tile[] => {
+  const candidates: Tile[] = [];
+  const ponMelds = melds.filter(m => m.type === 'pon');
+
+  ponMelds.forEach(born => {
+    // A Pon meld has tiles, usually assuming same suit/value
+    // (We assume valid melds here)
+    const sample = born.tiles[0];
+    // Check if hand has the 4th tile
+    const match = hand.find(t => t.suit === sample.suit && t.value === sample.value);
+    if (match) {
+      candidates.push(match);
+    }
+  });
+  return candidates;
+};
+
 // Check if a player can Chi (Sequence) off a discarded tile
 // Note: This logic just checks if IT IS POSSIBLE. Enforcing "Left Player Only" happens in the game loop.
 export const canChi = (hand: Tile[], discard: Tile): boolean => {
