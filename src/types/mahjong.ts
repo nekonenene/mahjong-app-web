@@ -25,4 +25,6 @@ export interface GameState {
   turnCount: number;
   lastDiscardedTile: Tile | null;
   gameStatus: 'searching' | 'playing' | 'ended';
+  winner: Player | null;
+  winningHand: Tile[] | null;
 }
