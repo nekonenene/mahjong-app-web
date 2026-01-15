@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { motion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 import { Tile as TileType, GameState, Player } from './types/mahjong';
 import { createWall, shuffleWall, sortHand, checkWin } from './logic/engine';
 import { getDiscardTile } from './logic/ai';
+import { soundManager } from './logic/audio';
 import Tile from './components/Tile';
 import './index.css';
 
@@ -52,7 +53,7 @@ const App: React.FC = () => {
     if (gameState.currentPlayerIndex !== 0) {
       const timer = setTimeout(() => {
         handleCpuTurn();
-      }, 800);
+      }, 700);
       return () => clearTimeout(timer);
     }
   }, [gameState?.currentPlayerIndex, gameState?.gameStatus]);
@@ -66,6 +67,7 @@ const App: React.FC = () => {
 
       // Simple AI Discard
       const discardTile = getDiscardTile(player.hand);
+      soundManager.playTileClick();
 
       const newHand = player.hand.filter(t => t.id !== discardTile.id);
       const newPlayers = [...prev.players];
@@ -93,6 +95,7 @@ const App: React.FC = () => {
 
     const newWall = [...state.wall];
     const drawnTile = newWall.shift()!;
+    // No sound for draw to keep it subtle, or could add soft slide sound?
 
     const newPlayers = [...state.players];
     newPlayers[nextPlayerIndex] = {
@@ -115,6 +118,8 @@ const App: React.FC = () => {
     const tileToDiscard = currentPlayer.hand.find(t => t.id === tileId);
     if (!tileToDiscard) return;
 
+    soundManager.playTileClick();
+
     // Remove from hand, add to discards
     currentPlayer.hand = currentPlayer.hand.filter(t => t.id !== tileId);
     currentPlayer.discards.push(tileToDiscard);
@@ -134,6 +139,7 @@ const App: React.FC = () => {
   const handleTsumo = () => {
     if (!gameState || gameState.currentPlayerIndex !== 0) return;
     if (checkWin(gameState.players[0].hand)) {
+      soundManager.playWin();
       setGameState(prev => prev ? {
         ...prev,
         gameStatus: 'ended',
@@ -147,56 +153,68 @@ const App: React.FC = () => {
 
   return (
     <div className="game-container">
-      {gameState.winner && (
-        <div className="winner-overlay" style={{
-          position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.8)', zIndex: 100,
-          display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center'
-        }}>
-          <h1>{gameState.winner.name} Wins!</h1>
-          <div style={{ display: 'flex', gap: 8, marginBottom: 20 }}>
-            {gameState.winningHand?.map(t => <Tile key={t.id} tile={t} />)}
-          </div>
-          <button onClick={initGame} style={{
-            padding: '10px 30px', fontSize: '1.2rem', background: 'var(--accent-gold)',
-            border: 'none', borderRadius: 4, cursor: 'pointer', fontWeight: 'bold'
-          }}>
-            Play Again
-          </button>
-        </div>
-      )}
+      <AnimatePresence>
+        {gameState.winner && (
+          <motion.div
+            className="overlay"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+          >
+            <h1>{gameState.winner.name} Wins!</h1>
+            <motion.div
+              style={{ display: 'flex', gap: 8, marginBottom: 40 }}
+              initial={{ scale: 0.8 }}
+              animate={{ scale: 1 }}
+              transition={{ type: "spring", stiffness: 200 }}
+            >
+              {gameState.winningHand?.map(t => <Tile key={t.id} tile={t} />)}
+            </motion.div>
+            <button className="btn-primary" onClick={initGame}>
+              Next Round
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <div className="table-surface">
-        {/* Draw Pile / Wall Info */}
-        <div style={{
-          position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)',
-          width: 250, height: 250, display: 'flex', alignItems: 'center', justifyContent: 'center',
-          flexDirection: 'column', color: '#888', pointerEvents: 'none'
-        }}>
-          <div style={{ fontSize: '0.9rem', marginBottom: 8 }}>Wall: {gameState.wall.length}</div>
-          <div style={{ fontSize: '1.5rem', color: 'var(--accent-gold)', fontWeight: 'bold' }}>
-            {gameState.players[gameState.currentPlayerIndex].name}'s Turn
+        {/* Helper buttons (Mute) */}
+        <div style={{ position: 'absolute', top: 20, left: 20, zIndex: 10 }}>
+          <button onClick={() => soundManager.toggleMute()} style={{ background: 'none', border: '1px solid #444', color: '#888', padding: '5px 10px', cursor: 'pointer', borderRadius: 4 }}>
+            Toggle Sound
+          </button>
+        </div>
+
+        {/* Center Info Panel */}
+        <div className="info-panel">
+          <div style={{ color: '#888', fontSize: '0.9rem', marginBottom: 5 }}>WALL TILES</div>
+          <div style={{ fontSize: '1.5rem', fontWeight: 'bold', color: '#fff', marginBottom: 20 }}>{gameState.wall.length}</div>
+
+          <div className={`turn-indicator ${gameState.currentPlayerIndex === 0 ? 'turn-active' : ''}`}>
+            YOUR TURN
           </div>
           {gameState.currentPlayerIndex !== 0 && (
-            <div style={{ fontSize: '0.8rem', marginTop: 4 }}>Thinking...</div>
+            <div style={{ color: '#666', fontSize: '0.8rem', marginTop: 10 }}>
+              {gameState.players[gameState.currentPlayerIndex].name} Thinking...
+            </div>
           )}
         </div>
 
         {/* Discards Area */}
         <div className="discards-area" style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
           {/* Player 1 (Bottom) */}
-          <div style={{ position: 'absolute', bottom: 120, left: '50%', transform: 'translateX(-50%)', display: 'flex', flexWrap: 'wrap', width: 300, justifyContent: 'center', gap: 2 }}>
+          <div style={{ position: 'absolute', bottom: 130, left: '50%', transform: 'translateX(-50%)', display: 'flex', flexWrap: 'wrap', width: 340, justifyContent: 'center', gap: 2 }}>
             {gameState.players[0].discards.map(t => <div key={t.id} style={{ transform: 'scale(0.8)' }}><Tile tile={t} /></div>)}
           </div>
           {/* Player 2 (Right) */}
-          <div style={{ position: 'absolute', right: 120, top: '50%', transform: 'translateY(-50%) rotate(-90deg)', display: 'flex', flexWrap: 'wrap', width: 300, justifyContent: 'center', gap: 2 }}>
+          <div style={{ position: 'absolute', right: 130, top: '50%', transform: 'translateY(-50%) rotate(-90deg)', display: 'flex', flexWrap: 'wrap', width: 340, justifyContent: 'center', gap: 2 }}>
             {gameState.players[1].discards.map(t => <div key={t.id} style={{ transform: 'scale(0.8)' }}><Tile tile={t} /></div>)}
           </div>
           {/* Player 3 (Top) */}
-          <div style={{ position: 'absolute', top: 120, left: '50%', transform: 'translateX(-50%) rotate(180deg)', display: 'flex', flexWrap: 'wrap', width: 300, justifyContent: 'center', gap: 2 }}>
+          <div style={{ position: 'absolute', top: 130, left: '50%', transform: 'translateX(-50%) rotate(180deg)', display: 'flex', flexWrap: 'wrap', width: 340, justifyContent: 'center', gap: 2 }}>
             {gameState.players[2].discards.map(t => <div key={t.id} style={{ transform: 'scale(0.8)' }}><Tile tile={t} /></div>)}
           </div>
           {/* Player 4 (Left) */}
-          <div style={{ position: 'absolute', left: 120, top: '50%', transform: 'translateY(-50%) rotate(90deg)', display: 'flex', flexWrap: 'wrap', width: 300, justifyContent: 'center', gap: 2 }}>
+          <div style={{ position: 'absolute', left: 130, top: '50%', transform: 'translateY(-50%) rotate(90deg)', display: 'flex', flexWrap: 'wrap', width: 340, justifyContent: 'center', gap: 2 }}>
             {gameState.players[3].discards.map(t => <div key={t.id} style={{ transform: 'scale(0.8)' }}><Tile tile={t} /></div>)}
           </div>
         </div>
@@ -212,40 +230,44 @@ const App: React.FC = () => {
             </div>
           ))}
           {/* Win Button */}
-          {gameState.currentPlayerIndex === 0 && checkWin(gameState.players[0].hand) && (
-            <motion.button
-              initial={{ scale: 0 }}
-              animate={{ scale: 1 }}
-              whileHover={{ scale: 1.1 }}
-              whileTap={{ scale: 0.9 }}
-              onClick={handleTsumo}
-              style={{
-                position: 'absolute', top: -70, right: 20,
-                background: '#d32f2f', color: 'white', border: 'none',
-                padding: '15px 30px', borderRadius: 50, fontSize: '1.5rem',
-                fontWeight: 'bold', cursor: 'pointer', boxShadow: '0 4px 20px rgba(0,0,0,0.6)',
-                zIndex: 20
-              }}
-            >
-              TSUMO!
-            </motion.button>
-          )}
+          <AnimatePresence>
+            {gameState.currentPlayerIndex === 0 && checkWin(gameState.players[0].hand) && (
+              <motion.button
+                initial={{ scale: 0, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                exit={{ scale: 0, opacity: 0 }}
+                whileHover={{ scale: 1.1 }}
+                whileTap={{ scale: 0.9 }}
+                onClick={handleTsumo}
+                style={{
+                  position: 'absolute', top: -80, right: 0,
+                  background: 'linear-gradient(45deg, #d32f2f, #ff5252)',
+                  color: 'white', border: '2px solid #fff',
+                  padding: '10px 40px', borderRadius: 50, fontSize: '1.8rem',
+                  fontWeight: '900', cursor: 'pointer',
+                  boxShadow: '0 0 20px rgba(255, 82, 82, 0.6)',
+                  zIndex: 20,
+                  textTransform: 'uppercase',
+                  fontStyle: 'italic'
+                }}
+              >
+                Tsumo!
+              </motion.button>
+            )}
+          </AnimatePresence>
         </div>
 
         {/* Other players hands (Simple representation) */}
-        {/* Right - CPU 1 */}
         <div style={{ position: 'absolute', right: 20, top: '50%', transform: 'translateY(-50%)', display: 'flex', flexDirection: 'column-reverse' }}>
           {gameState.players[1].hand.map((_, i) => (
             <div key={i} style={{ width: 24, height: 16, background: '#133520', border: '1px solid #081d11', borderRadius: 2 }} />
           ))}
         </div>
-        {/* Top - CPU 2 */}
         <div style={{ position: 'absolute', top: 20, left: '50%', transform: 'translateX(-50%)', display: 'flex', flexDirection: 'row-reverse' }}>
           {gameState.players[2].hand.map((_, i) => (
             <div key={i} style={{ width: 16, height: 24, background: '#133520', border: '1px solid #081d11', borderRadius: 2 }} />
           ))}
         </div>
-        {/* Left - CPU 3 */}
         <div style={{ position: 'absolute', left: 20, top: '50%', transform: 'translateY(-50%)', display: 'flex', flexDirection: 'column' }}>
           {gameState.players[3].hand.map((_, i) => (
             <div key={i} style={{ width: 24, height: 16, background: '#133520', border: '1px solid #081d11', borderRadius: 2 }} />
