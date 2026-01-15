@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import type { Tile as TileType, GameState, Player, GameMode, Meld } from './types/mahjong';
-import { createWall, shuffleWall, sortHand, checkWin, canPon, canChi, canKan, canRon, getChiCombinations, canRiichi, checkTenpai, getWaitingTiles, getWinningStructure, getAnkanCandidates, getKakanCandidates } from './logic/engine';
+import { createWall, shuffleWall, sortHand, checkWin, canPon, canChi, canKan, canRon, getChiCombinations, canRiichi, checkTenpai, getWaitingTiles, getWinningStructure, getAnkanCandidates, getKakanCandidates, calculateShanten } from './logic/engine';
 import { evaluateYaku } from './logic/yaku';
 import { calculateScore, calculateFu } from './logic/scoring';
 import { getDiscardTile } from './logic/ai';
@@ -934,6 +934,9 @@ const App: React.FC = () => {
             <div>Active: P{gameState.currentPlayerIndex + 1}</div>
 
             <div style={{ marginTop: 5, borderTop: '1px solid #333', paddingTop: 2 }}>
+              <div>Shanten:
+                <span style={{ color: '#fff', fontWeight: 'bold' }}> {calculateShanten(gameState.players[0].hand, gameState.players[0].melds)}</span>
+              </div>
               <div>Human Tenpai:
                 {checkTenpai(gameState.players[0].hand, gameState.players[0].melds)
                   ? <span style={{ color: '#ffecb3', fontWeight: 'bold' }}> YES</span>
