@@ -21,7 +21,7 @@ const App: React.FC = () => {
     // No auto init
   }, []);
 
-  const startGame = (mode: GameMode) => {
+  const startGame = (mode: GameMode, debug: boolean = false) => {
     const wall = shuffleWall(createWall());
 
     // Simple 4-player setup
@@ -63,7 +63,8 @@ const App: React.FC = () => {
       riichiSticks: 0,
       turnState: 'discarding',
       doraIndicators: [doraIndicator],
-      pendingAction: null
+      pendingAction: null,
+      isDebugMode: debug
     });
   };
 
@@ -390,7 +391,8 @@ const App: React.FC = () => {
       wall: newWall,
       players: newPlayers,
       currentPlayerIndex: nextPlayerIndex,
-      turnState: 'discarding' // After draw, it's discarding phase
+      turnState: 'discarding', // After draw, it's discarding phase
+      lastActionType: 'draw'
     };
   };
 
@@ -471,7 +473,8 @@ const App: React.FC = () => {
       soundManager.playWin();
 
       const hand = gameState.players[0].hand;
-      const struct = getWinningStructure(hand);
+      // Pass melds for structure check
+      const struct = getWinningStructure(hand, gameState.players[0].melds);
 
       if (!struct) return; // Should not happen if checkWin passed
 
@@ -575,7 +578,8 @@ const App: React.FC = () => {
       ...prev,
       wall: newWall,
       players: newPlayers,
-      turnState: 'discarding'
+      turnState: 'discarding',
+      lastActionType: 'draw'
     } : null);
 
     const ankans = getAnkanCandidates(newMe.hand);
@@ -651,7 +655,8 @@ const App: React.FC = () => {
           currentPlayerIndex: 0, // It becomes my turn
           turnState: 'discarding', // I must discard now
           pendingAction: null,
-          lastDiscardedTile: null
+          lastDiscardedTile: null,
+          lastActionType: 'call'
         };
       });
     } else if (action === 'chi') {
@@ -670,7 +675,7 @@ const App: React.FC = () => {
         newPlayers[0] = { ...newPlayers[0], hand: remainingHand, melds: [...newPlayers[0].melds, { type: 'chi', tiles: meldTiles }] };
         const discarderIdx = gameState.currentPlayerIndex;
         newPlayers[discarderIdx].discards = newPlayers[discarderIdx].discards.slice(0, -1);
-        setGameState(prev => prev ? { ...prev, players: newPlayers, currentPlayerIndex: 0, turnState: 'discarding', pendingAction: null, lastDiscardedTile: null } : null);
+        setGameState(prev => prev ? { ...prev, players: newPlayers, currentPlayerIndex: 0, turnState: 'discarding', pendingAction: null, lastDiscardedTile: null, lastActionType: 'call' } : null);
         return;
       }
 
@@ -723,7 +728,8 @@ const App: React.FC = () => {
         currentPlayerIndex: 0, // My turn
         turnState: 'discarding',
         pendingAction: null,
-        lastDiscardedTile: null
+        lastDiscardedTile: null,
+        lastActionType: 'draw'
       } : null);
 
       // Recursive Check
@@ -740,10 +746,13 @@ const App: React.FC = () => {
       // Combine hand + melds tiles (flattened) + valid winner tile for structure check
       // NOTE: getWinningStructure expects 14 tiles.
       // If we have melds, we must include them to make 14.
-      const allTiles = [...winner.hand, ...winner.melds.flatMap(m => m.tiles), gameState.lastDiscardedTile!];
-      const newHand = sortHand(allTiles); // Full 14 tiles
+      // Use loose hand + winning tile, Separate Melds
+      const winningTiles = [...winner.hand, gameState.lastDiscardedTile!];
+      const struct = getWinningStructure(winningTiles, winner.melds);
 
-      const struct = getWinningStructure(newHand);
+      // For Display/Fu: Full flattened hand
+      const allTiles = [...winner.hand, ...winner.melds.flatMap(m => m.tiles), gameState.lastDiscardedTile!];
+      const newHand = sortHand(allTiles);
       if (!struct) return;
 
       const yakuList = evaluateYaku(
@@ -1092,7 +1101,7 @@ const App: React.FC = () => {
               </div>
             )}
 
-            {gameState.currentPlayerIndex === 0 && checkWin(gameState.players[0].hand, gameState.players[0].melds) && (
+            {gameState.currentPlayerIndex === 0 && gameState.lastActionType !== 'call' && checkWin(gameState.players[0].hand, gameState.players[0].melds) && (
               <motion.button
                 initial={{ scale: 0, opacity: 0 }}
                 animate={{ scale: 1, opacity: 1 }}
@@ -1178,18 +1187,36 @@ const App: React.FC = () => {
 
         {/* Other players hands (Simple representation) */}
         <div style={{ position: 'absolute', right: 20, top: '50%', transform: 'translateY(-50%)', display: 'flex', flexDirection: 'column-reverse' }}>
-          {gameState.players[1].hand.map((_, i) => (
-            <div key={i} style={{ width: 24, height: 16, background: '#133520', border: '1px solid #081d11', borderRadius: 2 }} />
+          {gameState.players[1].hand.map((t, i) => (
+            gameState.isDebugMode ? (
+              <div key={t.id} style={{ transform: 'scale(0.5)', transformOrigin: 'center right', marginBottom: -24, width: 34, height: 46 }}>
+                <Tile tile={t} />
+              </div>
+            ) : (
+              <div key={i} style={{ width: 24, height: 16, background: '#133520', border: '1px solid #081d11', borderRadius: 2 }} />
+            )
           ))}
         </div>
         <div style={{ position: 'absolute', top: 20, left: '50%', transform: 'translateX(-50%)', display: 'flex', flexDirection: 'row-reverse' }}>
-          {gameState.players[2].hand.map((_, i) => (
-            <div key={i} style={{ width: 16, height: 24, background: '#133520', border: '1px solid #081d11', borderRadius: 2 }} />
+          {gameState.players[2].hand.map((t, i) => (
+            gameState.isDebugMode ? (
+              <div key={t.id} style={{ transform: 'scale(0.5)', transformOrigin: 'top center', marginRight: -17, width: 34, height: 46 }}>
+                <Tile tile={t} />
+              </div>
+            ) : (
+              <div key={i} style={{ width: 16, height: 24, background: '#133520', border: '1px solid #081d11', borderRadius: 2 }} />
+            )
           ))}
         </div>
         <div style={{ position: 'absolute', left: 20, top: '50%', transform: 'translateY(-50%)', display: 'flex', flexDirection: 'column' }}>
-          {gameState.players[3].hand.map((_, i) => (
-            <div key={i} style={{ width: 24, height: 16, background: '#133520', border: '1px solid #081d11', borderRadius: 2 }} />
+          {gameState.players[3].hand.map((t, i) => (
+            gameState.isDebugMode ? (
+              <div key={t.id} style={{ transform: 'scale(0.5)', transformOrigin: 'center left', marginBottom: -24, width: 34, height: 46 }}>
+                <Tile tile={t} />
+              </div>
+            ) : (
+              <div key={i} style={{ width: 24, height: 16, background: '#133520', border: '1px solid #081d11', borderRadius: 2 }} />
+            )
           ))}
         </div>
       </div>

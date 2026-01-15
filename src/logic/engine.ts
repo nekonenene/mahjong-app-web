@@ -79,48 +79,51 @@ export interface HandStructure {
 }
 
 // Full check that returns the structure if valid
-export const getWinningStructure = (hand: Tile[]): HandStructure | null => {
-  if (hand.length !== 14) return null;
+// Full check that returns the structure if valid
+export const getWinningStructure = (hand: Tile[], melds: Meld[] = []): HandStructure | null => {
   const sortedHand = sortHand(hand);
+  const totalMelds = melds.length;
 
-  // 1. Check Chiitoitsu (7 Pairs)
-  // Must be 7 pairs.
-  // Standard rule: 7 DIFFERENT pairs usually? Or just 7 pairs?
-  // Most rules allow 4 identical tiles to be 2 pairs? No, usually 4 distinct pairs.
-  // But for MVP let's allow "7 pairs" check. Only tricky part is 4 same tiles.
-  // We will assume standard: 7 pairs.
-  let isChii = true;
-  // Simple check: sorted, check i, i+1 equality for 0,2,4,6,8,10,12
-  for (let i = 0; i < 14; i += 2) {
-    if (sortedHand[i].suit !== sortedHand[i + 1].suit || sortedHand[i].value !== sortedHand[i + 1].value) {
-      isChii = false;
-      break;
+  // Special Hands (Chiitoitsu, Kokushi) - Must be Closed Hand (0 melds)
+  if (totalMelds === 0 && hand.length === 14) {
+    // 1. Check Chiitoitsu (7 Pairs)
+    let isChii = true;
+    for (let i = 0; i < 14; i += 2) {
+      if (sortedHand[i].suit !== sortedHand[i + 1].suit || sortedHand[i].value !== sortedHand[i + 1].value) {
+        isChii = false;
+        break;
+      }
     }
-  }
-  if (isChii) {
-    // Create imaginary sets for Yaku eval?
-    // Chiitoitsu doesn't have sets. It uses a special structure.
-    // We return empty sets.
-    return { type: 'chiitoitsu', pair: null, sets: [] };
-  }
+    if (isChii) {
+      return { type: 'chiitoitsu', pair: null, sets: [] };
+    }
 
-  // 2. Check Kokushi Musou (Thirteen Orphans)
-  // Must be 13 distinct terminals/honors + 1 pair of one of them.
-  // Actually, standard check: 1,9m, 1,9p, 1,9s, E, S, W, N, W, G, R (13 types)
-  // And total 14 tiles.
-  const uniqueId = new Set(sortedHand.map(t => `${t.suit}-${t.value}`));
-  if (uniqueId.size === 13) {
-    // Check if all are terminals/honors
-    const allTerminals = sortedHand.every(isTerminalOrHonor);
-    if (allTerminals) {
-      return { type: 'kokushi', pair: null, sets: [] };
+    // 2. Check Kokushi Musou (Thirteen Orphans)
+    const uniqueId = new Set(sortedHand.map(t => `${t.suit}-${t.value}`));
+    if (uniqueId.size === 13) {
+      const allTerminals = sortedHand.every(isTerminalOrHonor);
+      if (allTerminals) {
+        return { type: 'kokushi', pair: null, sets: [] };
+      }
     }
   }
 
   // 3. Standard Check (4 Sets + 1 Pair)
+  // Required tiles in hand = (4 - melds) * 3 + 2 (Pair)
+  const targetSets = 4 - totalMelds;
+  const requiredHandLength = (targetSets * 3) + 2;
+
+  if (hand.length !== requiredHandLength) return null;
+
   const findSets = (tiles: Tile[], sets: Tile[][], pair: Tile[] | null): HandStructure | null => {
     if (tiles.length === 0) {
-      return (sets.length === 4 && pair) ? { type: 'standard', pair, sets } : null;
+      // Valid if we found 'targetSets' from the hand (plus the pair)
+      if (sets.length === targetSets && pair) {
+        // Combine found sets from hand with existing melds
+        const allSets = [...sets, ...melds.map(m => m.tiles)];
+        return { type: 'standard', pair, sets: allSets };
+      }
+      return null;
     }
 
     // Try Pair
@@ -169,8 +172,8 @@ export const getWinningStructure = (hand: Tile[]): HandStructure | null => {
 };
 
 export const checkWin = (hand: Tile[], melds: Meld[] = []): boolean => {
-  const allTiles = [...hand, ...melds.flatMap(m => m.tiles)];
-  return getWinningStructure(allTiles) !== null;
+  // Pass separated hand and melds to structure check
+  return getWinningStructure(hand, melds) !== null;
 };
 
 // Check if a player can Pon (Triplet) off a discarded tile

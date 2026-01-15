@@ -3,10 +3,12 @@ import { motion } from 'framer-motion';
 import type { GameMode } from '../types/mahjong';
 
 interface TitleScreenProps {
-  onStart: (mode: GameMode) => void;
+  onStart: (mode: GameMode, debug: boolean) => void;
 }
 
 const TitleScreen: React.FC<TitleScreenProps> = ({ onStart }) => {
+  const [debug, setDebug] = React.useState(false);
+
   return (
     <div className="title-screen" style={{
       position: 'absolute', inset: 0, zIndex: 200,
@@ -24,25 +26,35 @@ const TitleScreen: React.FC<TitleScreenProps> = ({ onStart }) => {
       </motion.div>
 
       <motion.div
-        style={{ display: 'flex', flexDirection: 'column', gap: 20, marginTop: 60 }}
+        style={{ display: 'flex', flexDirection: 'column', gap: 20, marginTop: 60, alignItems: 'center' }}
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         transition={{ delay: 0.5 }}
       >
         <button
           className="menu-btn"
-          onClick={() => onStart('east')}
+          onClick={() => onStart('east', debug)}
           style={btnStyle}
         >
           東風戦 (East Only)
         </button>
         <button
           className="menu-btn"
-          onClick={() => onStart('south')}
+          onClick={() => onStart('south', debug)}
           style={btnStyle}
         >
           半荘戦 (Hanchan)
         </button>
+
+        <label style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer', color: '#a0b0a8', marginTop: 10, fontSize: '0.9rem' }}>
+          <input
+            type="checkbox"
+            checked={debug}
+            onChange={(e) => setDebug(e.target.checked)}
+            style={{ width: 16, height: 16, accentColor: '#c5a059' }}
+          />
+          Debug Mode
+        </label>
       </motion.div>
     </div>
   );

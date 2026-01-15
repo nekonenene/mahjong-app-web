@@ -57,6 +57,8 @@ export interface GameState {
   honba: number;       // Number of repeat counters (300 pts)
   riichiSticks: number; // Number of Riichi sticks on table (1000 pts)
   turnState: TurnState;
+  lastActionType?: 'draw' | 'call' | null;
+  isDebugMode?: boolean;
   doraIndicators: Tile[]; // Tiles revealed in the dead wall to indicate Dora (Next value is Dora)
   pendingAction: {
     canPon: boolean;
