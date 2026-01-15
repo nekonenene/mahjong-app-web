@@ -9,11 +9,19 @@ export interface Tile {
 export type Wind = 'east' | 'south' | 'west' | 'north';
 export type Dragon = 'white' | 'green' | 'red';
 
+export type MeldType = 'pon' | 'chi' | 'kan';
+
+export interface Meld {
+  type: MeldType;
+  tiles: Tile[];
+}
+
 export interface Player {
   id: string;
   name: string;
   hand: Tile[];
   discards: Tile[];
+  melds: Meld[]; // Open sets
   isDealer: boolean;
   score: number;
 }

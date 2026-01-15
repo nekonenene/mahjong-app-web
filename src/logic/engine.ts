@@ -130,3 +130,44 @@ export const checkWin = (hand: Tile[]): boolean => {
 
   return findSets(sortedHand, 0, false);
 };
+
+// Check if a player can Pon (Triplet) off a discarded tile
+export const canPon = (hand: Tile[], discard: Tile): boolean => {
+  const count = hand.filter(t => t.suit === discard.suit && t.value === discard.value).length;
+  return count >= 2;
+};
+
+// Check if a player can Kan (Quad) off a discarded tile (Min-Kan)
+export const canKan = (hand: Tile[], discard: Tile): boolean => {
+  const count = hand.filter(t => t.suit === discard.suit && t.value === discard.value).length;
+  return count >= 3;
+};
+
+// Check if a player can Chi (Sequence) off a discarded tile
+// Note: This logic just checks if IT IS POSSIBLE. Enforcing "Left Player Only" happens in the game loop.
+export const canChi = (hand: Tile[], discard: Tile): boolean => {
+  if (discard.suit === 'wind' || discard.suit === 'dragon') return false;
+
+  // Potential sequences: (N-2, N-1, N), (N-1, N, N+1), (N, N+1, N+2)
+  // We need to find if we have the other two parts in hand.
+  const v = discard.value;
+  const s = discard.suit;
+
+  const has = (val: number) => hand.some(t => t.suit === s && t.value === val);
+
+  // Check N-2, N-1 (e.g. 3,4 waiting for 5)
+  if (has(v - 2) && has(v - 1)) return true;
+  // Check N-1, N+1 (e.g. 4,6 waiting for 5) -- wait, this is kanchan
+  if (has(v - 1) && has(v + 1)) return true;
+  // Check N+1, N+2 (e.g. 6,7 waiting for 5)
+  if (has(v + 1) && has(v + 2)) return true;
+
+  return false;
+};
+
+// Check if a player can Ron (Win) off a discarded tile
+export const canRon = (hand: Tile[], discard: Tile): boolean => {
+  // Add discard to hand and check win
+  const newHand = [...hand, discard];
+  return checkWin(newHand);
+};

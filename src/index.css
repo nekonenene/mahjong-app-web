@@ -195,3 +195,47 @@ body {
     opacity: 1;
   }
 }
+
+.naki-btn {
+  background: rgba(0, 0, 0, 0.8);
+  border: 2px solid #ccc;
+  color: #bfa05f;
+  font-weight: bold;
+  font-size: 1rem;
+  padding: 8px 16px;
+  cursor: pointer;
+  border-radius: 4px;
+  transition: all 0.2s;
+  margin: 0 5px;
+  text-transform: uppercase;
+  font-family: serif;
+  backdrop-filter: blur(4px);
+}
+
+.naki-btn:hover {
+  background: #bfa05f;
+  color: #000;
+  transform: scale(1.1);
+  box-shadow: 0 0 10px #bfa05f;
+}
+
+.naki-btn.ron {
+  border-color: #ff5252;
+  color: #ff5252;
+}
+
+.naki-btn.ron:hover {
+  background: #ff5252;
+  color: #fff;
+  box-shadow: 0 0 15px #ff5252;
+}
+
+.naki-btn.skip {
+  border-color: #666;
+  color: #aaa;
+}
+
+.naki-btn.skip:hover {
+  background: #666;
+  color: #fff;
+}

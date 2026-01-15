@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import type { Tile as TileType, GameState, Player, GameMode } from './types/mahjong';
-import { createWall, shuffleWall, sortHand, checkWin } from './logic/engine';
+import { createWall, shuffleWall, sortHand, checkWin, canPon, canChi, canKan, canRon } from './logic/engine';
 import { getDiscardTile } from './logic/ai';
 import { soundManager } from './logic/audio';
 import Tile from './components/Tile';
@@ -21,10 +21,10 @@ const App: React.FC = () => {
 
     // Simple 4-player setup
     const players: Player[] = [
-      { id: 'player1', name: 'You', hand: [], discards: [], isDealer: true, score: 25000 },
-      { id: 'player2', name: 'CPU 1', hand: [], discards: [], isDealer: false, score: 25000 },
-      { id: 'player3', name: 'CPU 2', hand: [], discards: [], isDealer: false, score: 25000 },
-      { id: 'player4', name: 'CPU 3', hand: [], discards: [], isDealer: false, score: 25000 },
+      { id: 'player1', name: 'You', hand: [], discards: [], melds: [], isDealer: true, score: 25000 },
+      { id: 'player2', name: 'CPU 1', hand: [], discards: [], melds: [], isDealer: false, score: 25000 },
+      { id: 'player3', name: 'CPU 2', hand: [], discards: [], melds: [], isDealer: false, score: 25000 },
+      { id: 'player4', name: 'CPU 3', hand: [], discards: [], melds: [], isDealer: false, score: 25000 },
     ];
 
     // Deal 13 tiles to each
@@ -84,15 +84,39 @@ const App: React.FC = () => {
       const newPlayers = [...prev.players];
       newPlayers[cpuIndex] = { ...player, hand: newHand, discards: [...player.discards, discardTile] };
 
-      // Prepare next state
+      // Check if Human (Player 0) can call on this discard
+      const humanHand = prev.players[0].hand;
+      const canPonVal = canPon(humanHand, discardTile);
+      const canKanVal = canKan(humanHand, discardTile);
+      const canRonVal = canRon(humanHand, discardTile);
+
+      // Chi only possible if discarder is Player 4 (Left of Player 0)
+      const canChiVal = (cpuIndex === 3) && canChi(humanHand, discardTile);
+
+      if (canPonVal || canKanVal || canRonVal || canChiVal) {
+        return {
+          ...prev,
+          players: newPlayers,
+          lastDiscardedTile: discardTile,
+          turnState: 'interrupt_check',
+          pendingAction: {
+            canPon: canPonVal,
+            canKan: canKanVal,
+            canChi: canChiVal,
+            canRon: canRonVal,
+            actorIndex: 0 // Human
+          }
+        };
+      }
+
+      // No interrupts, proceed
       let nextState = {
         ...prev,
         players: newPlayers,
         lastDiscardedTile: discardTile,
-        turnState: 'drawing' as const // Next player will be drawing
+        turnState: 'drawing' as const
       };
 
-      // Proceed to next player
       return advanceTurn(nextState);
     });
   };
@@ -149,15 +173,34 @@ const App: React.FC = () => {
     const newPlayers = [...gameState.players];
     newPlayers[0] = currentPlayer;
 
+    // Check for interrupts (Naki/Ron)
     const nextState = {
       ...gameState,
       players: newPlayers,
       lastDiscardedTile: tileToDiscard,
-      turnState: 'drawing' as const
+      turnState: 'interrupt_check' as const
     };
 
-    setGameState(advanceTurn(nextState));
+    // In a real game, we'd check all other players.
+    // For now, let's just check if the HUMAN player can Ron/Pon/Kan off a CPU discard.
+    // Or if CPU can Ron off Human discard (simplified).
+
+    // Logic:
+    // 1. If Human discarded check if CPU can Win (Ron).
+    // 2. If CPU discarded check if Human can Win/Pon/Chi.
+
+    // Since this is handlePlayerDiscard, Human just discarded.
+    // Check CPUs for Ron (not implementing AI Pon/Chi yet to keep it simple)
+
+    // For now, proceed to draw (interrupts from AI not implemented yet)
+
+    setGameState(advanceTurn({
+      ...nextState,
+      turnState: 'drawing'
+    }));
   };
+
+
 
   const handleTsumo = () => {
     if (!gameState || gameState.currentPlayerIndex !== 0) return;
@@ -171,6 +214,147 @@ const App: React.FC = () => {
       } : null);
     }
   };
+
+  const handleNaki = (action: 'ron' | 'pon' | 'chi' | 'kan' | 'skip') => {
+    if (!gameState || !gameState.pendingAction) return;
+
+    if (action === 'skip') {
+      setGameState(prev => {
+        if (!prev) return null;
+        return advanceTurn({
+          ...prev,
+          turnState: 'drawing',
+          pendingAction: null
+        });
+      });
+      return;
+    }
+
+    if (action === 'pon') {
+      const discard = gameState.lastDiscardedTile!;
+      const hand = gameState.players[0].hand;
+      // Find 2 matching tiles
+      const matchTiles = hand.filter(t => t.suit === discard.suit && t.value === discard.value).slice(0, 2);
+
+      if (matchTiles.length < 2) return;
+
+      const meldTiles = [...matchTiles, discard];
+
+      // Remove from hand (exclude the specific IDs of the matchTiles)
+      const remainingHand = hand.filter(t => !matchTiles.some(m => m.id === t.id));
+
+      // Update User
+      const newPlayers = [...gameState.players];
+      const me = { ...newPlayers[0] };
+      me.hand = remainingHand;
+      me.melds = [...me.melds, { type: 'pon', tiles: meldTiles }];
+      newPlayers[0] = me;
+
+      // Remove from discarder
+      const discarderIdx = gameState.currentPlayerIndex;
+      const discarder = { ...newPlayers[discarderIdx] };
+      // We only visually remove if we want to. For now, logic-wise it's fine.
+      // Ideally we pop it from their discards to show it moved.
+      discarder.discards = discarder.discards.slice(0, -1);
+      newPlayers[discarderIdx] = discarder;
+
+      setGameState(prev => {
+        if (!prev) return null;
+        return {
+          ...prev,
+          players: newPlayers,
+          currentPlayerIndex: 0, // It becomes my turn
+          turnState: 'discarding', // I must discard now
+          pendingAction: null,
+          lastDiscardedTile: null
+        };
+      });
+    } else if (action === 'chi') {
+      const discard = gameState.lastDiscardedTile!;
+      const hand = gameState.players[0].hand;
+
+      // Simplified Chi: Auto-pick first valid sequence
+      const v = discard.value;
+      const s = discard.suit;
+      let matchTiles: TileType[] = [];
+
+      // Check N-2, N-1
+      const c1 = hand.find(t => t.suit === s && t.value === v - 2);
+      const c2 = hand.find(t => t.suit === s && t.value === v - 1);
+
+      if (c1 && c2) matchTiles = [c1, c2];
+      else {
+        // Check N-1, N+1
+        const c3 = hand.find(t => t.suit === s && t.value === v - 1);
+        const c4 = hand.find(t => t.suit === s && t.value === v + 1);
+        if (c3 && c4) matchTiles = [c3, c4];
+        else {
+          // Check N+1, N+2
+          const c5 = hand.find(t => t.suit === s && t.value === v + 1);
+          const c6 = hand.find(t => t.suit === s && t.value === v + 2);
+          if (c5 && c6) matchTiles = [c5, c6];
+        }
+      }
+
+      if (matchTiles.length < 2) return;
+      const meldTiles = sortHand([...matchTiles, discard]);
+      const remainingHand = hand.filter(t => !matchTiles.some(m => m.id === t.id));
+
+      const newPlayers = [...gameState.players];
+      newPlayers[0] = { ...newPlayers[0], hand: remainingHand, melds: [...newPlayers[0].melds, { type: 'chi', tiles: meldTiles }] };
+
+      const discarderIdx = gameState.currentPlayerIndex;
+      newPlayers[discarderIdx].discards = newPlayers[discarderIdx].discards.slice(0, -1);
+
+      setGameState(prev => prev ? {
+        ...prev, players: newPlayers, currentPlayerIndex: 0, turnState: 'discarding', pendingAction: null, lastDiscardedTile: null
+      } : null);
+
+    } else if (action === 'kan') {
+      const discard = gameState.lastDiscardedTile!;
+      const hand = gameState.players[0].hand;
+      const matchTiles = hand.filter(t => t.suit === discard.suit && t.value === discard.value);
+      if (matchTiles.length < 3) return;
+
+      const meldTiles = [...matchTiles, discard];
+      const remainingHand = hand.filter(t => !matchTiles.some(m => m.id === t.id));
+
+      const newPlayers = [...gameState.players];
+      newPlayers[0] = { ...newPlayers[0], hand: remainingHand, melds: [...newPlayers[0].melds, { type: 'kan', tiles: meldTiles }] };
+
+      const discarderIdx = gameState.currentPlayerIndex;
+      newPlayers[discarderIdx].discards = newPlayers[discarderIdx].discards.slice(0, -1);
+
+      setGameState(prev => prev ? {
+        ...prev, players: newPlayers, currentPlayerIndex: 0, turnState: 'discarding', pendingAction: null, lastDiscardedTile: null
+      } : null);
+
+    } else if (action === 'ron') {
+      soundManager.playWin();
+      const winner = gameState.players[0];
+      const newHand = sortHand([...winner.hand, gameState.lastDiscardedTile!]);
+
+      setGameState(prev => prev ? {
+        ...prev,
+        gameStatus: 'ended',
+        winner: winner,
+        winningHand: newHand,
+        pendingAction: null
+      } : null);
+    } else {
+      // Skip others for now
+      setGameState(prev => {
+        if (!prev) return null;
+        return advanceTurn({
+          ...prev,
+          turnState: 'drawing',
+          pendingAction: null
+        });
+      });
+    }
+  };
+
+
 
   if (!gameState) return <TitleScreen onStart={startGame} />;
 
@@ -281,6 +465,34 @@ const App: React.FC = () => {
               >
                 Tsumo!
               </motion.button>
+            )}
+
+            {/* Render Melds (Right side of hand) */}
+            <div style={{ position: 'absolute', right: -20, bottom: 0, display: 'flex', gap: 10, transform: 'translateX(100%)' }}>
+              {gameState.players[0].melds.map((meld, i) => (
+                <div key={i} style={{ display: 'flex', gap: 2, background: 'rgba(0,0,0,0.3)', padding: 5, borderRadius: 4 }}>
+                  {meld.tiles.map(t => <div key={t.id} style={{ transform: 'scale(0.8)', transformOrigin: 'bottom' }}><Tile tile={t} /></div>)}
+                </div>
+              ))}
+            </div>
+
+            {/* Naki / Ron Buttons */}
+            {gameState.turnState === 'interrupt_check' && gameState.pendingAction?.actorIndex === 0 && (
+              <div style={{ position: 'absolute', top: -80, left: '50%', transform: 'translateX(-50%)', display: 'flex', gap: 10, zIndex: 100 }}>
+                {gameState.pendingAction.canRon && (
+                  <button className="naki-btn ron" onClick={() => handleNaki('ron')}>RON</button>
+                )}
+                {gameState.pendingAction.canPon && (
+                  <button className="naki-btn" onClick={() => handleNaki('pon')}>PON</button>
+                )}
+                {gameState.pendingAction.canChi && (
+                  <button className="naki-btn" onClick={() => handleNaki('chi')}>CHI</button>
+                )}
+                {gameState.pendingAction.canKan && (
+                  <button className="naki-btn" onClick={() => handleNaki('kan')}>KAN</button>
+                )}
+                <button className="naki-btn skip" onClick={() => handleNaki('skip')}>SKIP</button>
+              </div>
             )}
           </AnimatePresence>
         </div>
