@@ -1,3 +1,9 @@
+export interface ScoreBreakdown {
+  total: number;
+  payments: { [playerIndex: number]: number };
+  yakuLevel: string;
+}
+
 export type TileSuit = 'man' | 'pin' | 'sou' | 'wind' | 'dragon';
 
 export interface Tile {
@@ -47,6 +53,7 @@ export interface GameState {
   gameMode: GameMode;
   currentRound: number; // 1 = East 1, 2 = East 2, etc.
   turnState: TurnState;
+  doraIndicators: Tile[]; // Tiles revealed in the dead wall to indicate Dora (Next value is Dora)
   pendingAction: {
     canPon: boolean;
     canChi: boolean;

@@ -2,7 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import type { Tile as TileType, GameState, Player, GameMode } from './types/mahjong';
 import { createWall, shuffleWall, sortHand, checkWin, canPon, canChi, canKan, canRon, getChiCombinations, canRiichi } from './logic/engine';
-import { evaluateYaku } from './logic/yaku';
+import { evaluateYaku, type YakuResult } from './logic/yaku';
+import { calculateScore, estimateFu } from './logic/scoring';
 import { getDiscardTile } from './logic/ai';
 import { soundManager } from './logic/audio';
 import Tile from './components/Tile';
@@ -38,6 +39,10 @@ const App: React.FC = () => {
     // Dealer draws the 14th tile
     players[0].hand = [...players[0].hand, currentWall.shift()!];
 
+    // Draw Dora Indicator (after dealing)
+    const doraIndicator = currentWall.shift()!;
+    // Note: Technically drawn from Dead Wall (end of wall), but simplified here.
+
     setGameState({
       wall: currentWall,
       players,
@@ -47,9 +52,12 @@ const App: React.FC = () => {
       gameStatus: 'playing',
       winner: null,
       winningHand: null,
+      yakuResult: null,
+      scoreBreakdown: null,
       gameMode: mode,
       currentRound: 1,
-      turnState: 'discarding', // Dealer starts in discarding phase after draw
+      turnState: 'discarding',
+      doraIndicators: [doraIndicator],
       pendingAction: null
     });
   };
@@ -246,7 +254,8 @@ const App: React.FC = () => {
         false, // Tsumo
         gameState.players[0].isDealer,
         2, // Round Wind (South for Hanchan usually, but simple assumption) -> TODO: fix
-        1 // Seat Wind (East) -> TODO: dynamic 
+        1, // Seat Wind (East) -> TODO: dynamic 
+        gameState.doraIndicators
       );
 
       const han = yakuList.reduce((sum, y) => sum + y.han, 0);
@@ -255,9 +264,9 @@ const App: React.FC = () => {
       const scoreData = calculateScore(
         han,
         fu,
+        gameState.players[0].isDealer, // isDealer (Player 0)
+        false, // isRon
         0, // Winner Index
-        gameState.players.findIndex(p => p.isDealer), // Dealer Index
-        false, // Ron?
         null // Loser
       );
 
@@ -437,7 +446,8 @@ const App: React.FC = () => {
         true, // Ron
         winner.isDealer,
         2, // Round
-        1  // Seat
+        1,  // Seat
+        gameState.doraIndicators
       );
 
       const han = yakuList.reduce((sum, y) => sum + y.han, 0);
@@ -447,9 +457,9 @@ const App: React.FC = () => {
       const scoreData = calculateScore(
         han,
         fu,
+        winner.isDealer, // isDealer
+        true, // isRon
         0, // Winner (Human)
-        gameState.players.findIndex(p => p.isDealer),
-        true, // Ron
         loserIndex
       );
 
@@ -543,6 +553,17 @@ const App: React.FC = () => {
         <div className="info-panel">
           <div style={{ color: '#888', fontSize: '0.9rem', marginBottom: 5 }}>WALL TILES</div>
           <div style={{ fontSize: '1.5rem', fontWeight: 'bold', color: '#fff', marginBottom: 20 }}>{gameState.wall.length}</div>
+
+          <div style={{ marginBottom: 20, textAlign: 'center' }}>
+            <div style={{ color: '#aaa', fontSize: '0.8rem', marginBottom: 5 }}>DORA</div>
+            <div style={{ display: 'flex', justifyContent: 'center', gap: 5 }}>
+              {gameState.doraIndicators.map(t => (
+                <div key={t.id} style={{ transform: 'scale(0.8)' }}><Tile tile={t} /></div>
+              ))}
+              {/* Placeholder for potential other doras if we had Kan */}
+              <div style={{ width: 34, height: 48, background: '#111', border: '1px solid #333', borderRadius: 4 }} />
+            </div>
+          </div>
 
           <div className={`turn-indicator ${gameState.currentPlayerIndex === 0 ? 'turn-active' : ''}`}>
             YOUR TURN

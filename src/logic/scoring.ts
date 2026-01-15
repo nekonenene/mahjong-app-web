@@ -1,8 +1,4 @@
-export interface ScoreBreakdown {
-  total: number;
-  payments: { [playerIndex: number]: number }; // Who pays how much
-  yakuLevel: string; // "Mangan", "Haneman", etc. or ""
-}
+import type { ScoreBreakdown } from '../types/mahjong';
 
 // Basic calculation: Fu * 2^(2+Han)
 // Limit: 2000 basic points -> Mangan (8000/12000)
@@ -11,8 +7,8 @@ export const calculateScore = (
   fu: number,
   isDealer: boolean,
   isRon: boolean,
-  winnerIndex: number, // 0-3
-  loserIndex: number | null // null if Tsumo, 0-3 if Ron
+  winnerIndex: number,
+  loserIndex: number | null
 ): ScoreBreakdown => {
   if (han === 0) return { total: 0, payments: {}, yakuLevel: '' };
 
