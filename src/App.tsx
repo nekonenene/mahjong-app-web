@@ -955,14 +955,38 @@ const App: React.FC = () => {
 
         {/* Player Hand */}
         <div className="hand-container">
-          {gameState.players[0].hand.map((tile, i) => (
-            <div key={tile.id} style={{ margin: (i === gameState.players[0].hand.length - 1 && gameState.players[0].hand.length % 3 === 2) ? '0 0 0 15px' : '0' }}>
-              <Tile
-                tile={tile}
-                onClick={() => handlePlayerDiscard(tile.id)}
-              />
-            </div>
-          ))}
+          {gameState.players[0].hand.map((tile, i) => {
+            const isRiichiDeclaring = gameState.turnState === 'riichi_declaring';
+            let isValidDiscard = true;
+            if (isRiichiDeclaring) {
+              const tempHand = gameState.players[0].hand.filter(t => t.id !== tile.id);
+              isValidDiscard = checkTenpai(tempHand, gameState.players[0].melds);
+            }
+
+            const style: React.CSSProperties = {
+              margin: (i === gameState.players[0].hand.length - 1 && gameState.players[0].hand.length % 3 === 2) ? '0 0 0 15px' : '0',
+              transition: 'all 0.2s',
+              ...(isRiichiDeclaring && isValidDiscard ? {
+                transform: 'translateY(-20px)',
+                zIndex: 10,
+                filter: 'drop-shadow(0 0 10px #ffeb3b)'
+              } : {}),
+              ...(isRiichiDeclaring && !isValidDiscard ? {
+                opacity: 0.4,
+                filter: 'grayscale(100%)',
+                pointerEvents: 'none' // Prevent clicking invalid tiles
+              } : {}),
+            };
+
+            return (
+              <div key={tile.id} style={style}>
+                <Tile
+                  tile={tile}
+                  onClick={() => handlePlayerDiscard(tile.id)}
+                />
+              </div>
+            )
+          })}
           {/* Win Button */}
           <AnimatePresence>
             {gameState.currentPlayerIndex === 0 && !gameState.players[0].isRiichi && canRiichi(gameState.players[0].hand, gameState.players[0].melds, gameState.players[0].score) && gameState.turnState === 'discarding' && (
