@@ -19,6 +19,7 @@ export const evaluateYaku = (
   /* doraIndicators duplicates removed */
   seatWind: number,
   doraIndicators: Tile[],
+  uraDoraIndicators: Tile[],
   structure: any, // HandStructure
   // Situational Flags
   isRiichi: boolean,
@@ -327,6 +328,18 @@ export const evaluateYaku = (
     doraCount += allTiles.filter(t => t.suit === targetSuit && t.value === targetValue).length;
   });
   if (doraCount > 0) yakuList.push({ name: 'ドラ (Dora)', han: doraCount });
+
+  // --- Ura Dora ---
+  let uraDoraCount = 0;
+  uraDoraIndicators.forEach(ind => {
+    let targetSuit = ind.suit;
+    let targetValue = ind.value + 1;
+    if (ind.suit === 'dragon') { if (ind.value === 3) targetValue = 1; }
+    else if (ind.suit === 'wind') { if (ind.value === 4) targetValue = 1; }
+    else { if (ind.value === 9) targetValue = 1; }
+    uraDoraCount += allTiles.filter(t => t.suit === targetSuit && t.value === targetValue).length;
+  });
+  if (uraDoraCount > 0) yakuList.push({ name: '裏ドラ (Ura Dora)', han: uraDoraCount });
 
   return yakuList;
 };

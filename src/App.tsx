@@ -260,7 +260,7 @@ const App: React.FC = () => {
 
           const yakuList = evaluateYaku(
             humanHand, p0.melds, discardTile, true, p0.isDealer,
-            roundWind, seatWind, prev.doraIndicators, struct,
+            roundWind, seatWind, prev.doraIndicators, [], struct,
             p0.isRiichi, p0.isDoubleRiichi,
             false, false, false, prev.wall.length === 0, false, false, false, false
           );
@@ -501,6 +501,7 @@ const App: React.FC = () => {
         gameState.roundWind === 'east' ? 1 : 2, // Round Wind
         (0 - gameState.players.findIndex(p => p.isDealer) + 4) % 4 + 1, // Seat Wind (Dynamic)
         gameState.doraIndicators,
+        gameState.players[0].isRiichi ? gameState.uraDoraIndicators : [], // Ura Dora
         struct,
         // Flags
         gameState.players[0].isRiichi,
@@ -818,10 +819,7 @@ const App: React.FC = () => {
       const newHand = sortHand([...winner.hand, gameState.lastDiscardedTile!]);
       if (!struct) return;
 
-      // Calculate Effective Dora
-      const effectiveDora = winner.isRiichi
-        ? [...gameState.doraIndicators, ...gameState.uraDoraIndicators]
-        : gameState.doraIndicators;
+      if (!struct) return;
 
       const yakuList = evaluateYaku(
         winner.hand,
@@ -831,7 +829,8 @@ const App: React.FC = () => {
         winner.isDealer,
         gameState.roundWind === 'east' ? 1 : 2, // Round Wind
         (0 - gameState.players.findIndex(p => p.isDealer) + 4) % 4 + 1, // Seat Wind (Dynamic)
-        effectiveDora,
+        gameState.doraIndicators,
+        winner.isRiichi ? gameState.uraDoraIndicators : [], // Ura
         struct,
         winner.isRiichi,
         winner.isDoubleRiichi,
