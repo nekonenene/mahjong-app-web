@@ -1,20 +1,22 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import type { Tile as TileType, GameState, Player } from './types/mahjong';
+import type { Tile as TileType, GameState, Player, GameMode } from './types/mahjong';
 import { createWall, shuffleWall, sortHand, checkWin } from './logic/engine';
 import { getDiscardTile } from './logic/ai';
 import { soundManager } from './logic/audio';
 import Tile from './components/Tile';
+import TitleScreen from './components/TitleScreen';
 import './index.css';
 
 const App: React.FC = () => {
   const [gameState, setGameState] = useState<GameState | null>(null);
 
+  // Initial load - show menu
   useEffect(() => {
-    initGame();
+    // No auto init
   }, []);
 
-  const initGame = () => {
+  const startGame = (mode: GameMode) => {
     const wall = shuffleWall(createWall());
 
     // Simple 4-player setup
@@ -42,21 +44,30 @@ const App: React.FC = () => {
       lastDiscardedTile: null,
       gameStatus: 'playing',
       winner: null,
-      winningHand: null
+      winningHand: null,
+      gameMode: mode,
+      currentRound: 1,
+      turnState: 'discarding', // Dealer starts in discarding phase after draw
+      pendingAction: null
     });
+  };
+
+  const initGame = () => {
+    // Reset to menu
+    setGameState(null);
   };
 
   // AI Turn Handling
   useEffect(() => {
     if (!gameState || gameState.gameStatus !== 'playing') return;
 
-    if (gameState.currentPlayerIndex !== 0) {
+    if (gameState.currentPlayerIndex !== 0 && gameState.turnState === 'discarding') {
       const timer = setTimeout(() => {
         handleCpuTurn();
       }, 700);
       return () => clearTimeout(timer);
     }
-  }, [gameState?.currentPlayerIndex, gameState?.gameStatus]);
+  }, [gameState?.currentPlayerIndex, gameState?.gameStatus, gameState?.turnState]);
 
   const handleCpuTurn = () => {
     setGameState(prev => {
@@ -78,6 +89,7 @@ const App: React.FC = () => {
         ...prev,
         players: newPlayers,
         lastDiscardedTile: discardTile,
+        turnState: 'drawing' as const // Next player will be drawing
       };
 
       // Proceed to next player
@@ -95,11 +107,11 @@ const App: React.FC = () => {
 
     const newWall = [...state.wall];
     const drawnTile = newWall.shift()!;
-    // No sound for draw to keep it subtle, or could add soft slide sound?
+    // No sound for draw to keep it subtle
 
     const newPlayers = [...state.players];
     if (nextPlayerIndex === 0) {
-      // Human: Append, don't sort yet (so we can see the drawn tile separated)
+      // Human: Append, don't sort yet
       newPlayers[nextPlayerIndex] = {
         ...newPlayers[nextPlayerIndex],
         hand: [...newPlayers[nextPlayerIndex].hand, drawnTile]
@@ -116,7 +128,8 @@ const App: React.FC = () => {
       ...state,
       wall: newWall,
       players: newPlayers,
-      currentPlayerIndex: nextPlayerIndex
+      currentPlayerIndex: nextPlayerIndex,
+      turnState: 'discarding' // After draw, it's discarding phase
     };
   };
 
@@ -139,7 +152,8 @@ const App: React.FC = () => {
     const nextState = {
       ...gameState,
       players: newPlayers,
-      lastDiscardedTile: tileToDiscard
+      lastDiscardedTile: tileToDiscard,
+      turnState: 'drawing' as const
     };
 
     setGameState(advanceTurn(nextState));
@@ -158,7 +172,7 @@ const App: React.FC = () => {
     }
   };
 
-  if (!gameState) return <div className="game-container">Loading...</div>;
+  if (!gameState) return <TitleScreen onStart={startGame} />;
 
   return (
     <div className="game-container">
@@ -179,7 +193,7 @@ const App: React.FC = () => {
               {gameState.winningHand?.map(t => <Tile key={t.id} tile={t} />)}
             </motion.div>
             <button className="btn-primary" onClick={initGame}>
-              Next Round
+              Back to Menu
             </button>
           </motion.div>
         )}
@@ -206,6 +220,11 @@ const App: React.FC = () => {
               {gameState.players[gameState.currentPlayerIndex].name} Thinking...
             </div>
           )}
+
+          <div style={{ marginTop: 20, fontSize: '0.8rem', color: '#aaa', borderTop: '1px solid #444', paddingTop: 10 }}>
+            {gameState.gameMode === 'east' ? 'Tonpuu (East)' : 'Hanchan (South)'}
+            <br />Round {gameState.currentRound}
+          </div>
         </div>
 
         {/* Discards Area */}

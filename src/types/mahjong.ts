@@ -18,13 +18,28 @@ export interface Player {
   score: number;
 }
 
+export type GameMode = 'east' | 'south'; // Tonpuusen (East only) or Hanchan (South)
+export type TurnState = 'drawing' | 'discarding' | 'interrupt_check';
+
 export interface GameState {
   wall: Tile[];
   players: Player[];
   currentPlayerIndex: number;
   turnCount: number;
   lastDiscardedTile: Tile | null;
-  gameStatus: 'searching' | 'playing' | 'ended';
+  gameStatus: 'menu' | 'playing' | 'ended'; // Added 'menu'
   winner: Player | null;
   winningHand: Tile[] | null;
+
+  // New Fields
+  gameMode: GameMode;
+  currentRound: number; // 1 = East 1, 2 = East 2, etc.
+  turnState: TurnState;
+  pendingAction: {
+    canPon: boolean;
+    canChi: boolean;
+    canKan: boolean;
+    canRon: boolean;
+    actorIndex: number; // Who can act? (For now simplified to just Human or specific check)
+  } | null;
 }
