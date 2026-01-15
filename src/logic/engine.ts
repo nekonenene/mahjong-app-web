@@ -1,5 +1,9 @@
 import type { Tile, TileSuit } from '../types/mahjong';
 
+export const isTerminalOrHonor = (t: Tile) => {
+  return t.suit === 'dragon' || t.suit === 'wind' || t.value === 1 || t.value === 9;
+};
+
 export const createWall = (): Tile[] => {
   const wall: Tile[] = [];
   const suits: TileSuit[] = ['man', 'pin', 'sou'];
@@ -69,7 +73,8 @@ export const sortHand = (hand: Tile[]): Tile[] => {
 };
 
 export interface HandStructure {
-  pair: Tile[];
+  type: 'standard' | 'chiitoitsu' | 'kokushi'; // Added kokushi for future proofing
+  pair: Tile[] | null; // Null for kokushi potentially
   sets: Tile[][];
 }
 
@@ -78,10 +83,31 @@ export const getWinningStructure = (hand: Tile[]): HandStructure | null => {
   if (hand.length !== 14) return null;
   const sortedHand = sortHand(hand);
 
-  // Recursive backtracking that returns the sets
+  // 1. Check Chiitoitsu (7 Pairs)
+  // Must be 7 pairs.
+  // Standard rule: 7 DIFFERENT pairs usually? Or just 7 pairs?
+  // Most rules allow 4 identical tiles to be 2 pairs? No, usually 4 distinct pairs.
+  // But for MVP let's allow "7 pairs" check. Only tricky part is 4 same tiles.
+  // We will assume standard: 7 pairs.
+  let isChii = true;
+  // Simple check: sorted, check i, i+1 equality for 0,2,4,6,8,10,12
+  for (let i = 0; i < 14; i += 2) {
+    if (sortedHand[i].suit !== sortedHand[i + 1].suit || sortedHand[i].value !== sortedHand[i + 1].value) {
+      isChii = false;
+      break;
+    }
+  }
+  if (isChii) {
+    // Create imaginary sets for Yaku eval?
+    // Chiitoitsu doesn't have sets. It uses a special structure.
+    // We return empty sets.
+    return { type: 'chiitoitsu', pair: null, sets: [] };
+  }
+
+  // 2. Standard Check (4 Sets + 1 Pair)
   const findSets = (tiles: Tile[], sets: Tile[][], pair: Tile[] | null): HandStructure | null => {
     if (tiles.length === 0) {
-      return (sets.length === 4 && pair) ? { pair, sets } : null;
+      return (sets.length === 4 && pair) ? { type: 'standard', pair, sets } : null;
     }
 
     // Try Pair

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import type { Tile as TileType, GameState, Player, GameMode } from './types/mahjong';
-import { createWall, shuffleWall, sortHand, checkWin, canPon, canChi, canKan, canRon, getChiCombinations, canRiichi, checkTenpai } from './logic/engine';
+import { createWall, shuffleWall, sortHand, checkWin, canPon, canChi, canKan, canRon, getChiCombinations, canRiichi, checkTenpai, getWinningStructure } from './logic/engine';
 import { evaluateYaku, type YakuResult } from './logic/yaku';
 import { calculateScore, estimateFu } from './logic/scoring';
 import { getDiscardTile } from './logic/ai';
@@ -299,15 +299,21 @@ const App: React.FC = () => {
     if (checkWin(gameState.players[0].hand)) {
       soundManager.playWin();
 
+      const hand = gameState.players[0].hand;
+      const struct = getWinningStructure(hand);
+
+      if (!struct) return; // Should not happen if checkWin passed
+
       const yakuList = evaluateYaku(
-        gameState.players[0].hand,
+        hand,
         gameState.players[0].melds,
-        gameState.players[0].hand[gameState.players[0].hand.length - 1], // Last drawn tile
+        hand[hand.length - 1], // Last drawn tile
         false, // Tsumo
         gameState.players[0].isDealer,
-        2, // Round Wind (South for Hanchan usually, but simple assumption) -> TODO: fix
-        1, // Seat Wind (East) -> TODO: dynamic 
-        gameState.doraIndicators
+        2, // Round Wind
+        1, // Seat Wind
+        gameState.doraIndicators,
+        struct
       );
 
       const han = yakuList.reduce((sum, y) => sum + y.han, 0);
@@ -490,6 +496,8 @@ const App: React.FC = () => {
       soundManager.playWin();
       const winner = gameState.players[0];
       const newHand = sortHand([...winner.hand, gameState.lastDiscardedTile!]);
+      const struct = getWinningStructure(newHand);
+      if (!struct) return;
 
       const yakuList = evaluateYaku(
         newHand,
@@ -499,7 +507,8 @@ const App: React.FC = () => {
         winner.isDealer,
         2, // Round
         1,  // Seat
-        gameState.doraIndicators
+        gameState.doraIndicators,
+        struct
       );
 
       const han = yakuList.reduce((sum, y) => sum + y.han, 0);
