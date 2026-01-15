@@ -313,7 +313,14 @@ const App: React.FC = () => {
         2, // Round Wind
         1, // Seat Wind
         gameState.doraIndicators,
-        struct
+        struct,
+        // Flags
+        gameState.players[0].isRiichi,
+        true, // isTsumo
+        false, // isIppatsu
+        false, // isRinshan
+        gameState.wall.length === 0, // isHaitei
+        false // isHoutei
       );
 
       const han = yakuList.reduce((sum, y) => sum + y.han, 0);
@@ -508,7 +515,14 @@ const App: React.FC = () => {
         2, // Round
         1,  // Seat
         gameState.doraIndicators,
-        struct
+        struct,
+        // Flags
+        winner.isRiichi, // isRiichi
+        false, // isTsumo
+        false, // isIppatsu
+        false, // isRinshan
+        false, // isHaitei (Ron cannot be Haitei)
+        gameState.wall.length === 0 // isHoutei (Ron on last discard)
       );
 
       const han = yakuList.reduce((sum, y) => sum + y.han, 0);

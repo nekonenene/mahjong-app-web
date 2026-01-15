@@ -7,7 +7,7 @@ export interface YakuResult {
 }
 
 // Helper for Terminals (1,9)
-const isTerminal = (t: Tile) => (t.type === 'number' && (t.value === 1 || t.value === 9));
+const isTerminal = (t: Tile) => (t.suit !== 'wind' && t.suit !== 'dragon' && (t.value === 1 || t.value === 9));
 
 export const evaluateYaku = (
   hand: Tile[],
@@ -16,9 +16,17 @@ export const evaluateYaku = (
   _isRon: boolean,
   _isDealer: boolean,
   roundWind: number,
+  /* doraIndicators duplicates removed */
   seatWind: number,
   doraIndicators: Tile[],
-  structure: any // HandStructure
+  structure: any, // HandStructure
+  // Situational Flags
+  isRiichi: boolean,
+  isTsumo: boolean,
+  isIppatsu: boolean,
+  isRinshan: boolean,
+  isHaitei: boolean,
+  isHoutei: boolean
 ): YakuResult[] => {
   const yakuList: YakuResult[] = [];
   const isOpenHand = melds.length > 0;
@@ -146,7 +154,28 @@ export const evaluateYaku = (
     // Toitoi
     const trips = [...structure.sets, ...melds.map((m: any) => m.tiles)].filter((g: any) => g[0].value === g[1].value);
     if (trips.length === 4) yakuList.push({ name: 'Toitoi', han: 2 });
+
+    // --- SITUATIONAL YAKU ---
+    // Menzen Tsumo (Closed Hand Tsumo)
+    if (!isOpenHand && isTsumo) {
+      yakuList.push({ name: 'Menzen Tsumo', han: 1 });
+    }
   }
+
+  // Riichi / Ippatsu (Can imply Closed Hand but we trust the flag)
+  if (isRiichi) {
+    yakuList.push({ name: 'Riichi', han: 1 });
+    if (isIppatsu) yakuList.push({ name: 'Ippatsu', han: 1 });
+    // Double Riichi not tracked yet
+  }
+
+  // Haitei / Houtei
+  if (isHaitei) yakuList.push({ name: 'Haitei Raoyue', han: 1 });
+  if (isHoutei) yakuList.push({ name: 'Houtei Raoyui', han: 1 });
+
+  // Rinshan
+  if (isRinshan) yakuList.push({ name: 'Rinshan Kaihou', han: 1 });
+  // Chankan (not tracked yet)
 
   // --- Dora ---
   let doraCount = 0;
