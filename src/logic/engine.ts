@@ -632,23 +632,8 @@ export const checkWin = (hand: Tile[], melds: Meld[] = []): boolean => {
 };
 
 export const checkTenpai = (hand: Tile[], melds: Meld[] = []): boolean => {
-  // Check if adding any tile makes it a win
-  // Hand should have 13 tiles (or less if melds)
-  // Total tiles (hand + melds) = 13.
-  // Try adding every possible tile.
-
-  // Optimization: Only try adding tiles relevant to hand?
-  // Brute force all 34 tiles is fast enough for JS.
-
-  const suits: Suit[] = ['man', 'pin', 'sou', 'wind', 'dragon'];
-  for (const s of suits) {
-    const max = (s === 'wind' ? 4 : (s === 'dragon' ? 3 : 9));
-    for (let v = 1; v <= max; v++) {
-      const testTile: Tile = { id: 'test', suit: s, value: v };
-      if (checkWin([...hand, testTile], melds)) return true;
-    }
-  }
-  return false;
+  // Use calculateShanten for consistency. Shanten 0 means Tenpai.
+  return calculateShanten(hand, melds) === 0;
 };
 
 export const getWaitingTiles = (hand: Tile[], melds: Meld[] = []): Tile[] => {
