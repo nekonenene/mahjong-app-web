@@ -720,34 +720,28 @@ const App: React.FC = () => {
 
         {/* Discards Area */}
         <div className="discards-area" style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
-          {/* Discad Grid Params: 6 columns. Tile visual width ~40px. 
-               Container Width approx (40+2)*6 = 252px. 
+          {/* Discad Grid Params: 6 columns. Tile visual width ~30px (scale 0.6). 
+               Container Width approx (30+2)*6 = 192px -> 210px (safe).
+               Anchored to Center + Offset to ensure flow OUTWARDS from center.
+               Center Panel is 220px (Radius 110). Offset 120-130 is safe.
            */}
 
-          {/* Player 0 (Bottom) */}
+          {/* Player 0 (Bottom) - Flows Down */}
           <div style={{
-            position: 'absolute', bottom: 180, left: '50%', transform: 'translateX(-50%)',
-            display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 4, width: 260,
+            position: 'absolute', top: 'calc(50% + 130px)', left: '50%', transform: 'translateX(-50%)',
+            display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 3, width: 216,
             justifyItems: 'center', pointerEvents: 'none'
           }}>
             {gameState.players[0].discards.map((t, i) => (
               <div key={t.id} style={{
-                position: 'relative', width: 40, height: 56 // Forced layout size
+                position: 'relative', width: 34, height: 46
               }}>
-                {/* Visual Scale */}
-                <div style={{ transform: 'scale(0.8)', transformOrigin: 'top left' }}>
+                <div style={{ transform: 'scale(0.65)', transformOrigin: 'top left' }}>
                   <Tile tile={t} />
                 </div>
                 {gameState.players[0].riichiDiscardIndex === i && (
-                  <div style={{ position: 'absolute', inset: 0, background: 'rgba(255,0,0,0.2)' /* Debug/Temp for riichi rotation */ }} />
-                  // Real Riichi rotation needs logic: usually you rotate the tile. 
-                  // For MVP, just rotation transform on the inner div?
-                  // If Riichi, rotate inner div 90deg.
-                )}
-                {/* Re-apply conditional rotation logic specifically */}
-                {gameState.players[0].riichiDiscardIndex === i && (
                   <style>{`
-                      #tile-${t.id} { transform: scale(0.8) rotate(90deg) translate(0, 10px) !important; }
+                      #tile-${t.id} { transform: scale(0.65) rotate(90deg) translate(0, 10px) !important; }
                     `}</style>
                 )}
                 {gameState.lastDiscardedTile?.id === t.id && gameState.turnState === 'interrupt_check' && (
@@ -757,15 +751,15 @@ const App: React.FC = () => {
             ))}
           </div>
 
-          {/* Player 1 (Right) */}
+          {/* Player 1 (Right) - Flows Right (rotated) */}
           <div style={{
-            position: 'absolute', right: 180, top: '50%', transform: 'translateY(-50%) rotate(-90deg)',
-            display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 4, width: 260,
+            position: 'absolute', left: 'calc(50% + 130px)', top: '50%', transform: 'translateY(-50%) rotate(-90deg)',
+            display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 3, width: 216,
             justifyItems: 'center'
           }}>
             {gameState.players[1].discards.map((t, i) => (
-              <div key={t.id} style={{ position: 'relative', width: 40, height: 56 }}>
-                <div style={{ transform: 'scale(0.8)', transformOrigin: 'top left' }}>
+              <div key={t.id} style={{ position: 'relative', width: 34, height: 46 }}>
+                <div style={{ transform: 'scale(0.65)', transformOrigin: 'top left' }}>
                   <Tile tile={t} />
                 </div>
                 {gameState.lastDiscardedTile?.id === t.id && gameState.turnState === 'interrupt_check' && (
@@ -775,15 +769,37 @@ const App: React.FC = () => {
             ))}
           </div>
 
-          {/* Player 2 (Top) */}
+          {/* Player 2 (Top) - Flows Up (rotated 180) */}
+          {/* Note: Rotated 180 means Grid Row 1 (Top) becomes Visual Bottom.
+              So we anchor 'bottom' relative to center? 
+              If we anchor 'top' at center-offset, box grows down.
+              Rotated 180 -> box grows UP visually.
+              Visual Top (Logic Bottom) moves away from center.
+              Visual Bottom (Logic Top) is at Anchor.
+              Perfect. Anchor 'top' at (Center - Offset - BoxHeight?)
+              No, Rotated 180 pivots around center.
+              If we anchor 'bottom: calc(50% + 130px)', Visual Bottom (Logic Top) is at 50%+130 = below center? No.
+              
+              Let's stick to standard Translation logic:
+              Center of Box is X,Y.
+              Translate to Position.
+              Rotate.
+              
+              Simplest: Anchor 'bottom: calc(50% + 130px)' relative to screen bottom?
+              50% + 130px from bottom = Top Half of screen.
+              Row 1 (Logic Top) is at Anchor (Visual Bottom).
+              So Row 1 starts High (Upper Half).
+              Row 4 (Logic Bottom) is Higher (Towards Top Edge).
+              This is correct for P2.
+          */}
           <div style={{
-            position: 'absolute', top: 180, left: '50%', transform: 'translateX(-50%) rotate(180deg)',
-            display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 4, width: 260,
+            position: 'absolute', bottom: 'calc(50% + 130px)', left: '50%', transform: 'translateX(-50%) rotate(180deg)',
+            display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 3, width: 216,
             justifyItems: 'center'
           }}>
             {gameState.players[2].discards.map((t, i) => (
-              <div key={t.id} style={{ position: 'relative', width: 40, height: 56 }}>
-                <div style={{ transform: 'scale(0.8)', transformOrigin: 'top left' }}>
+              <div key={t.id} style={{ position: 'relative', width: 34, height: 46 }}>
+                <div style={{ transform: 'scale(0.65)', transformOrigin: 'top left' }}>
                   <Tile tile={t} />
                 </div>
                 {gameState.lastDiscardedTile?.id === t.id && gameState.turnState === 'interrupt_check' && (
@@ -793,15 +809,15 @@ const App: React.FC = () => {
             ))}
           </div>
 
-          {/* Player 3 (Left) */}
+          {/* Player 3 (Left) - Flows Left (rotated 90) */}
           <div style={{
-            position: 'absolute', left: 180, top: '50%', transform: 'translateY(-50%) rotate(90deg)',
-            display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 4, width: 260,
+            position: 'absolute', right: 'calc(50% + 130px)', top: '50%', transform: 'translateY(-50%) rotate(90deg)',
+            display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 3, width: 216,
             justifyItems: 'center'
           }}>
             {gameState.players[3].discards.map((t, i) => (
-              <div key={t.id} style={{ position: 'relative', width: 40, height: 56 }}>
-                <div style={{ transform: 'scale(0.8)', transformOrigin: 'top left' }}>
+              <div key={t.id} style={{ position: 'relative', width: 34, height: 46 }}>
+                <div style={{ transform: 'scale(0.65)', transformOrigin: 'top left' }}>
                   <Tile tile={t} />
                 </div>
                 {gameState.lastDiscardedTile?.id === t.id && gameState.turnState === 'interrupt_check' && (
