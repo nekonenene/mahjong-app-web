@@ -249,12 +249,33 @@ const App: React.FC = () => {
         1 // Seat Wind (East) -> TODO: dynamic 
       );
 
+      const han = yakuList.reduce((sum, y) => sum + y.han, 0);
+      const fu = estimateFu(gameState.players[0].hand, gameState.players[0].melds, false, gameState.players[0].melds.length === 0);
+
+      const scoreData = calculateScore(
+        han,
+        fu,
+        0, // Winner Index
+        gameState.players.findIndex(p => p.isDealer), // Dealer Index
+        false, // Ron?
+        null // Loser
+      );
+
+      const newPlayers = gameState.players.map((p, i) => {
+        let diff = 0;
+        if (i === 0) diff = scoreData.total;
+        else if (scoreData.payments[i]) diff = -scoreData.payments[i];
+        return { ...p, score: p.score + diff };
+      });
+
       setGameState(prev => prev ? {
         ...prev,
         gameStatus: 'ended',
         winner: prev.players[0],
         winningHand: prev.players[0].hand,
-        yakuResult: yakuList
+        yakuResult: yakuList,
+        scoreBreakdown: scoreData,
+        players: newPlayers // Apply score update
       } : null);
     }
   };
@@ -419,12 +440,35 @@ const App: React.FC = () => {
         1  // Seat
       );
 
+      const han = yakuList.reduce((sum, y) => sum + y.han, 0);
+      const fu = estimateFu(newHand, winner.melds, true, winner.melds.length === 0);
+      const loserIndex = gameState.currentPlayerIndex; // The player who discarded
+
+      const scoreData = calculateScore(
+        han,
+        fu,
+        0, // Winner (Human)
+        gameState.players.findIndex(p => p.isDealer),
+        true, // Ron
+        loserIndex
+      );
+
+      // Apply Score Update
+      const newPlayers = gameState.players.map((p, i) => {
+        let diff = 0;
+        if (i === 0) diff = scoreData.total;
+        else if (scoreData.payments[i]) diff = -scoreData.payments[i];
+        return { ...p, score: p.score + diff };
+      });
+
       setGameState(prev => prev ? {
         ...prev,
         gameStatus: 'ended',
         winner: winner,
         winningHand: newHand,
         yakuResult: yakuList,
+        scoreBreakdown: scoreData,
+        players: newPlayers,
         pendingAction: null
       } : null);
     } else {

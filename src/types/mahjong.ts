@@ -41,6 +41,7 @@ export interface GameState {
   winner: Player | null;
   winningHand: Tile[] | null;
   yakuResult?: { name: string; han: number }[] | null;
+  scoreBreakdown?: ScoreBreakdown | null;
 
   // New Fields
   gameMode: GameMode;
