@@ -731,7 +731,8 @@ export const canRon = (hand: Tile[], discard: Tile, melds: Meld[] = [], discards
 
 export const canRiichi = (hand: Tile[], melds: Meld[] = [], score: number = 25000): boolean => {
   // Must be closed
-  if (melds.length > 0) return false; // Note: Closed Kan (ankan) is technically a meld but considered closed. 
+  // Must be closed
+  // Note: Closed Kan (ankan) is technically a meld but considered closed. 
   // Our Meld type 'ankan' should be checked.
   const isOpen = melds.some(m => m.type !== 'ankan');
   if (isOpen) return false;
