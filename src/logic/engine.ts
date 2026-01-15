@@ -1,4 +1,4 @@
-import { Tile, TileSuit } from '../types/mahjong';
+import type { Tile, TileSuit } from '../types/mahjong';
 
 export const createWall = (): Tile[] => {
   const wall: Tile[] = [];

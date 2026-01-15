@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion } from 'framer-motion';
-import { Tile as TileType } from '../types/mahjong';
+import type { Tile as TileType } from '../types/mahjong';
 
 interface TileProps {
   tile: TileType;

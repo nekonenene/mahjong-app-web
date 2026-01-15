@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Tile as TileType, GameState, Player } from './types/mahjong';
+import type { Tile as TileType, GameState, Player } from './types/mahjong';
 import { createWall, shuffleWall, sortHand, checkWin } from './logic/engine';
 import { getDiscardTile } from './logic/ai';
 import { soundManager } from './logic/audio';
