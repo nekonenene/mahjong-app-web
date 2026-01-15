@@ -753,7 +753,11 @@ const App: React.FC = () => {
 
           {/* Player 1 (Right) - Flows Right (rotated) */}
           <div style={{
-            position: 'absolute', left: 'calc(50% + 130px)', top: '50%', transform: 'translateY(-50%) rotate(-90deg)',
+            position: 'absolute',
+            left: 'calc(50% + 130px - 108px)',
+            top: '50%',
+            transform: 'rotate(-90deg)',
+            transformOrigin: 'top center',
             display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 3, width: 216,
             justifyItems: 'center'
           }}>
@@ -770,28 +774,6 @@ const App: React.FC = () => {
           </div>
 
           {/* Player 2 (Top) - Flows Up (rotated 180) */}
-          {/* Note: Rotated 180 means Grid Row 1 (Top) becomes Visual Bottom.
-              So we anchor 'bottom' relative to center? 
-              If we anchor 'top' at center-offset, box grows down.
-              Rotated 180 -> box grows UP visually.
-              Visual Top (Logic Bottom) moves away from center.
-              Visual Bottom (Logic Top) is at Anchor.
-              Perfect. Anchor 'top' at (Center - Offset - BoxHeight?)
-              No, Rotated 180 pivots around center.
-              If we anchor 'bottom: calc(50% + 130px)', Visual Bottom (Logic Top) is at 50%+130 = below center? No.
-              
-              Let's stick to standard Translation logic:
-              Center of Box is X,Y.
-              Translate to Position.
-              Rotate.
-              
-              Simplest: Anchor 'bottom: calc(50% + 130px)' relative to screen bottom?
-              50% + 130px from bottom = Top Half of screen.
-              Row 1 (Logic Top) is at Anchor (Visual Bottom).
-              So Row 1 starts High (Upper Half).
-              Row 4 (Logic Bottom) is Higher (Towards Top Edge).
-              This is correct for P2.
-          */}
           <div style={{
             position: 'absolute', bottom: 'calc(50% + 130px)', left: '50%', transform: 'translateX(-50%) rotate(180deg)',
             display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 3, width: 216,
@@ -811,7 +793,11 @@ const App: React.FC = () => {
 
           {/* Player 3 (Left) - Flows Left (rotated 90) */}
           <div style={{
-            position: 'absolute', right: 'calc(50% + 130px)', top: '50%', transform: 'translateY(-50%) rotate(90deg)',
+            position: 'absolute',
+            right: 'calc(50% + 130px - 108px)',
+            top: '50%',
+            transform: 'rotate(90deg)',
+            transformOrigin: 'top center',
             display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 3, width: 216,
             justifyItems: 'center'
           }}>
