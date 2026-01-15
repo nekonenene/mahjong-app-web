@@ -495,8 +495,8 @@ const App: React.FC = () => {
         hand[hand.length - 1], // Last drawn tile
         false, // Tsumo (winning tile source is self, so checkWin arg. But evaluateYaku isTsumo arg is separate)
         gameState.players[0].isDealer,
-        2, // Round Wind
-        1, // Seat Wind
+        gameState.roundWind === 'east' ? 1 : 2, // Round Wind
+        (0 - gameState.players.findIndex(p => p.isDealer) + 4) % 4 + 1, // Seat Wind (Dynamic)
         gameState.doraIndicators,
         struct,
         // Flags
@@ -821,8 +821,8 @@ const App: React.FC = () => {
         gameState.lastDiscardedTile!,
         true, // Ron
         winner.isDealer,
-        2, // Round
-        1,  // Seat
+        gameState.roundWind === 'east' ? 1 : 2, // Round Wind
+        (0 - gameState.players.findIndex(p => p.isDealer) + 4) % 4 + 1, // Seat Wind (Dynamic)
         effectiveDora,
         struct,
         winner.isRiichi,
