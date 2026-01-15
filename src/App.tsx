@@ -751,8 +751,8 @@ const App: React.FC = () => {
       const struct = getWinningStructure(winningTiles, winner.melds);
 
       // For Display/Fu: Full flattened hand
-      const allTiles = [...winner.hand, ...winner.melds.flatMap(m => m.tiles), gameState.lastDiscardedTile!];
-      const newHand = sortHand(allTiles);
+      // For Display/Fu: Closed Hand + Winning Tile
+      const newHand = sortHand([...winner.hand, gameState.lastDiscardedTile!]);
       if (!struct) return;
 
       const yakuList = evaluateYaku(
@@ -857,12 +857,24 @@ const App: React.FC = () => {
                 </div>
 
                 <motion.div
-                  style={{ display: 'flex', gap: 8, marginBottom: 40 }}
+                  style={{ display: 'flex', gap: 16, marginBottom: 40, justifyContent: 'center', flexWrap: 'wrap' }}
                   initial={{ scale: 0.8 }}
                   animate={{ scale: 1 }}
                   transition={{ type: "spring", stiffness: 200 }}
                 >
-                  {gameState.winningHand?.map(t => <Tile key={t.id} tile={t} />)}
+                  <div style={{ display: 'flex', gap: 4 }}>
+                    {gameState.winningHand?.map((t, i) => <Tile key={t.id || i} tile={t} />)}
+                  </div>
+
+                  {gameState.winner?.melds && gameState.winner.melds.length > 0 && (
+                    <div style={{ display: 'flex', gap: 16 }}>
+                      {gameState.winner.melds.map((meld, i) => (
+                        <div key={i} style={{ display: 'flex', gap: 2, background: 'rgba(0,0,0,0.2)', padding: 4, borderRadius: 4 }}>
+                          {meld.tiles.map((t, j) => <Tile key={t.id || j} tile={t} />)}
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </motion.div>
               </>
             ) : (
