@@ -1,0 +1,41 @@
+# Task: Mahjong Browser App
+
+- [x] Project Setup
+    - [x] Initialize Vite project
+    - [/] Setup folder structure and basic styles
+- [/] Core Mahjong Logic
+    - [x] Define tile data structures
+    - [x] Implement deck shuffling and dealing
+    - [/] Implement draw and discard mechanics
+    - [ ] Basic winning hand detection (4 sets + 1 pair)
+- [x] UI Development
+    - [x] Create a premium game board layout
+    - [x] Design and render tiles with CSS/Images
+    - [/] Implement animations for draw/discard
+- [x] Game Loop & AI
+    - [x] Implement turn rotation (East -> South -> West -> North)
+    - [x] Implement simple CPU discard logic
+    - [x] Implement basic "Win" check (4 sets + 1 pair)
+    - [x] Add visual indicator for current player
+- [x] Final Polish
+    - [x] Add sound effects (Procedural Web Audio)
+    - [x] Add score display and game over screen
+- [/] Advanced Features
+    - [x] Game Mode Selection (Title Screen)
+    - [x] "Naki" System (Pon, Chi, Kan)
+    - [ ] Advanced Yaku (Hand Value Evaluation)
+- [x] Basic "Ron" (Win on Discard) implementation
+- [ ] **Core Mahjong Rules (Critical)**
+    - [/] **Yaku Evaluation Engine**: Logic to determine specific Yaku (Tanyao, Yakuhai, Honitsu, Chinitsu, Dora).
+    - [x] **Scoring System**: Calculate Fu and Han to determine points (Ron/Tsumo payments) and Score Breakdown.
+    - [x] **Riichi System**: Implement logic for declaring Riichi, auto-discard, and visual indicators.
+    - [x] **Furiten Check**: Prevent Ron if the winning tile is in user's discard history.
+    - [x] **Dora System**: Implement Dora indicators and counting.
+- [ ] **Missing Actions**
+    - [ ] **Ankan (Closed Kan)**: Logic for calling Kan with 4 concealed tiles.
+    - [ ] **Kakan (Added Kan)**: Logic for promoting a Pon to a Kan.
+    - [ ] **Ryuukyoku (Draw Settlement)**: Tenpai/Noten payments when wall is exhausted.
+- [ ] **UI/UX Polish**
+    - [ ] **Result Screen**: Show Yaku names, Han/Fu breakdown, and score transfer animation.
+    - [ ] **Tenpai Indicator**: Visual cue when the player is one tile away from winning.
+    - [ ] **Wait Tile Indicator**: Help beginner players see what tiles they are waiting for.
