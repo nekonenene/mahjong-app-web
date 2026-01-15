@@ -63,7 +63,7 @@ export interface GameState {
   currentPlayerIndex: number;
   turnCount: number;
   lastDiscardedTile: Tile | null;
-  gameStatus: 'playing' | 'ended';
+  gameStatus: 'playing' | 'ended' | 'game_over';
   winner: Player | null;
   winningHand: Tile[] | null;
   winningTile: Tile | null;

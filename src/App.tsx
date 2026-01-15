@@ -123,9 +123,10 @@ const App: React.FC = () => {
     });
 
     if (nextLogic.shouldEndGame) {
-      // Show Game Over Logic (Not implemented UI yet, just alert or reset)
-      alert("Game Over! Returning to Title.");
-      initGame();
+      setGameState({
+        ...gameState,
+        gameStatus: 'game_over'
+      });
       return;
     }
 
@@ -1501,6 +1502,56 @@ const App: React.FC = () => {
                 }}
               >
                 Next Round
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Game Over Overlay */}
+        {gameState.gameStatus === 'game_over' && (
+          <div style={{
+            position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.95)',
+            display: 'flex', justifyContent: 'center', alignItems: 'center',
+            zIndex: 2000
+          }}>
+            <div style={{
+              background: '#0d2b17', padding: 50, borderRadius: 20,
+              border: '2px solid #ffd700', minWidth: 600,
+              display: 'flex', flexDirection: 'column', gap: 30, alignItems: 'center',
+              color: '#fff', boxShadow: '0 0 50px rgba(255, 215, 0, 0.3)'
+            }}>
+              <h1 style={{ fontSize: '4rem', margin: 0, color: '#ffd700', fontFamily: 'serif' }}>GAME RESULT</h1>
+
+              <div style={{ width: '100%', background: 'rgba(255,255,255,0.05)', borderRadius: 10, padding: 20 }}>
+                <h2 style={{ textAlign: 'center', borderBottom: '1px solid #444', paddingBottom: 10, marginBottom: 10 }}>Final Results</h2>
+                {gameState.players
+                  .map((p, i) => ({ ...p, finalScore: p.score, originalIndex: i }))
+                  .sort((a, b) => b.finalScore - a.finalScore)
+                  .map((p, rank) => (
+                    <div key={p.id} style={{ display: 'flex', justifyContent: 'space-between', padding: '15px 10px', borderBottom: '1px solid rgba(255,255,255,0.1)', fontSize: '1.2rem' }}>
+                      <div style={{ display: 'flex', gap: 15, width: '50%' }}>
+                        <span style={{ fontWeight: 'bold', width: 30, color: rank === 0 ? '#ffd700' : '#fff' }}>{rank + 1}.</span>
+                        <span>{p.name}</span>
+                      </div>
+                      <div style={{ fontWeight: 'bold', color: rank === 0 ? '#ffd700' : '#fff' }}>
+                        {p.finalScore}
+                      </div>
+                    </div>
+                  ))
+                }
+              </div>
+
+              <button
+                onClick={initGame}
+                style={{
+                  padding: '20px 60px', fontSize: '1.8rem', fontWeight: 'bold',
+                  background: 'linear-gradient(to bottom, #d4af37, #aa8c2c)',
+                  color: '#222', border: '2px solid #fff', borderRadius: 50,
+                  cursor: 'pointer', boxShadow: '0 10px 20px rgba(0,0,0,0.5)',
+                  marginTop: 20
+                }}
+              >
+                Return to Title
               </button>
             </div>
           </div>
