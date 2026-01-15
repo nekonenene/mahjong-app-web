@@ -533,7 +533,7 @@ const App: React.FC = () => {
 
       const newPlayers = gameState.players.map((p, i) => {
         let diff = 0;
-        if (i === 0) diff = scoreData.total;
+        if (i === 0) diff = scoreData.total + (gameState.riichiSticks * 1000); // Add Riichi sticks
         else if (scoreData.payments[i]) diff = -scoreData.payments[i];
         return { ...p, score: p.score + diff };
       });
@@ -545,7 +545,8 @@ const App: React.FC = () => {
         winningHand: prev.players[0].hand,
         yakuResult: yakuList,
         scoreBreakdown: { ...scoreData, han, fu },
-        players: newPlayers // Apply score update
+        players: newPlayers, // Apply score update
+        riichiSticks: 0 // Reset sticks
       } : null);
     }
   };
@@ -612,6 +613,22 @@ const App: React.FC = () => {
 
     // Enter Riichi Declaration Mode
     // Player must select a tile to discard to confirm Riichi.
+    // NOTE: Score deduction happens when discard is confirmed (in active loop?) or here?
+    // Usually here or when changing state. Let's do it here for simplicity, or waiting for discard?
+    // Standard rule: 1000 points placed on table when declaring.
+    // Let's deduct immediately to be safe, but strictly it happens when discard is successfully made.
+    // If I cancel? "Cancel" button exists in UI (lines 1170).
+    // So if check line 1171: `onClick={() => setGameState(prev => prev ? { ...prev, turnState: 'discarding' } : null)}`.
+    // It just reverts state. So we should NOT deduct here yet, OR we must refund on Cancel.
+    // Better: Deduct when state matches 'riichi_declaring' -> 'discarding' with riichi=true?
+    // Actually, `handleRiichi` puts into 'riichi_declaring'.
+    // The actual "Commit" is when `handleDiscard` is called while `riichi_declaring`.
+    // Let's modify handleRiichi to just set state.
+    // The deduction logic needs to be in `handleDiscard`.
+    // BUT `handleDiscard` is likely inside `startNewRound` or `advanceTurn`? No, `Tile` click handler.
+
+    // Let's find `handleDiscard`. It's likely `onTileClick`.
+    // I need to view `onTileClick` or similar.
     setGameState(prev => prev ? { ...prev, turnState: 'riichi_declaring' } : null);
   };
 
@@ -816,7 +833,7 @@ const App: React.FC = () => {
       // Apply Score Update
       const newPlayers = gameState.players.map((p, i) => {
         let diff = 0;
-        if (i === 0) diff = scoreData.total;
+        if (i === 0) diff = scoreData.total + (gameState.riichiSticks * 1000);
         else if (scoreData.payments[i]) diff = -scoreData.payments[i];
         return { ...p, score: p.score + diff };
       });
@@ -829,7 +846,8 @@ const App: React.FC = () => {
         yakuResult: yakuList,
         scoreBreakdown: { ...scoreData, han, fu },
         players: newPlayers,
-        pendingAction: null
+        pendingAction: null,
+        riichiSticks: 0 // Reset
       } : null);
     } else {
       // Skip others for now
