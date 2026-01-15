@@ -69,6 +69,7 @@ export interface GameState {
   winningTile: Tile | null;
   yakuResult: YakuResult[] | null;
   scoreBreakdown: ScoreBreakdown | null;
+  scoreDeltas: number[] | null;
   gameMode: GameMode;
   currentRound: number;
   roundWind: 'east' | 'south';

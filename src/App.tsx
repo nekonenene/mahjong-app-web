@@ -54,8 +54,10 @@ const App: React.FC = () => {
       gameStatus: 'playing',
       winner: null,
       winningHand: null,
+      winningTile: null,
       yakuResult: null,
       scoreBreakdown: null,
+      scoreDeltas: null,
       gameMode: mode,
       currentRound: 1,
       roundWind: 'east',
@@ -108,7 +110,7 @@ const App: React.FC = () => {
       // If 0, could be all tenpai or all noten.
       // We should probably store tenpai status in state?
       // For MVP: Re-check tenpai based on hands.
-      tenpaiList = gameState.players.map(p => checkTenpai(p.hand));
+      tenpaiList = gameState.players.map(p => checkTenpai(p.hand, p.melds));
     } else {
       if (gameState.winner?.isDealer) isDealerWin = true;
     }
@@ -359,7 +361,8 @@ const App: React.FC = () => {
           yakuLevel: scoreMessage,
           fu: 0,
           han: 0
-        }
+        },
+        scoreDeltas: state.players.map((_, i) => payments[i] || 0)
       };
     }
 
@@ -534,12 +537,16 @@ const App: React.FC = () => {
         null // Loser
       );
 
-      const newPlayers = gameState.players.map((p, i) => {
-        let diff = 0;
-        if (i === 0) diff = scoreData.total + (gameState.riichiSticks * 1000); // Add Riichi sticks
-        else if (scoreData.payments[i]) diff = -scoreData.payments[i];
-        return { ...p, score: p.score + diff };
+      const riichiBonus = gameState.riichiSticks * 1000;
+      const deltas = gameState.players.map((p, i) => {
+        if (i === 0) return scoreData.total + riichiBonus;
+        return scoreData.payments[i] ? -scoreData.payments[i] : 0;
       });
+
+      const newPlayers = gameState.players.map((p, i) => ({
+        ...p,
+        score: p.score + deltas[i]
+      }));
 
       setGameState(prev => prev ? {
         ...prev,
@@ -549,6 +556,7 @@ const App: React.FC = () => {
         winningTile: hand[hand.length - 1], // Last drawn tile
         yakuResult: yakuList,
         scoreBreakdown: { ...scoreData, han, fu },
+        scoreDeltas: deltas,
         players: newPlayers, // Apply score update
         riichiSticks: 0 // Reset sticks
       } : null);
@@ -861,12 +869,16 @@ const App: React.FC = () => {
       );
 
       // Apply Score Update
-      const newPlayers = gameState.players.map((p, i) => {
-        let diff = 0;
-        if (i === 0) diff = scoreData.total + (gameState.riichiSticks * 1000);
-        else if (scoreData.payments[i]) diff = -scoreData.payments[i];
-        return { ...p, score: p.score + diff };
+      const riichiBonus = gameState.riichiSticks * 1000;
+      const deltas = gameState.players.map((p, i) => {
+        if (i === 0) return scoreData.total + riichiBonus;
+        return scoreData.payments[i] ? -scoreData.payments[i] : 0;
       });
+
+      const newPlayers = gameState.players.map((p, i) => ({
+        ...p,
+        score: p.score + deltas[i]
+      }));
 
       setGameState(prev => prev ? {
         ...prev,
@@ -876,6 +888,7 @@ const App: React.FC = () => {
         winningTile: gameState.lastDiscardedTile,
         yakuResult: yakuList,
         scoreBreakdown: { ...scoreData, han, fu },
+        scoreDeltas: deltas,
         players: newPlayers,
         pendingAction: null,
         riichiSticks: 0 // Reset
@@ -1457,6 +1470,28 @@ const App: React.FC = () => {
                   </div>
                 </>
               )}
+
+              {/* Scoreboard */}
+              <div style={{ width: '100%', background: 'rgba(0,0,0,0.5)', borderRadius: 10, padding: 15, marginTop: 20 }}>
+                {gameState.players
+                  .map((p, i) => ({ ...p, finalScore: p.score, delta: gameState.scoreDeltas ? gameState.scoreDeltas[i] : 0, originalIndex: i }))
+                  .sort((a, b) => b.finalScore - a.finalScore)
+                  .map((p, rank) => (
+                    <div key={p.id} style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 10px', borderBottom: '1px solid rgba(255,255,255,0.1)' }}>
+                      <div style={{ display: 'flex', gap: 10, width: '40%' }}>
+                        <span style={{ fontWeight: 'bold', width: 20 }}>{rank + 1}.</span>
+                        <span>{gameState.players[p.originalIndex].isDealer ? '★ ' : ''}{p.name}</span>
+                      </div>
+                      <div style={{ display: 'flex', gap: 20, width: '60%', justifyContent: 'flex-end' }}>
+                        <span style={{ fontWeight: 'bold' }}>{p.finalScore}</span>
+                        <span style={{ color: p.delta > 0 ? '#4caf50' : (p.delta < 0 ? '#f44336' : '#aaa'), width: 60, textAlign: 'right' }}>
+                          {p.delta > 0 ? '+' : ''}{p.delta}
+                        </span>
+                      </div>
+                    </div>
+                  ))
+                }
+              </div>
 
               <button
                 onClick={handleNextHand}
