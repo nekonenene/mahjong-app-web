@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import type { Tile as TileType, GameState, Player, GameMode } from './types/mahjong';
-import { createWall, shuffleWall, sortHand, checkWin, canPon, canChi, canKan, canRon, getChiCombinations } from './logic/engine';
+import { createWall, shuffleWall, sortHand, checkWin, canPon, canChi, canKan, canRon, getChiCombinations, canRiichi } from './logic/engine';
 import { evaluateYaku } from './logic/yaku';
 import { getDiscardTile } from './logic/ai';
 import { soundManager } from './logic/audio';
@@ -23,10 +23,10 @@ const App: React.FC = () => {
 
     // Simple 4-player setup
     const players: Player[] = [
-      { id: 'player1', name: 'You', hand: [], discards: [], melds: [], isDealer: true, score: 25000 },
-      { id: 'player2', name: 'CPU 1', hand: [], discards: [], melds: [], isDealer: false, score: 25000 },
-      { id: 'player3', name: 'CPU 2', hand: [], discards: [], melds: [], isDealer: false, score: 25000 },
-      { id: 'player4', name: 'CPU 3', hand: [], discards: [], melds: [], isDealer: false, score: 25000 },
+      { id: 'player1', name: 'You', hand: [], discards: [], melds: [], isDealer: true, score: 25000, isRiichi: false, riichiDiscardIndex: null },
+      { id: 'player2', name: 'CPU 1', hand: [], discards: [], melds: [], isDealer: false, score: 25000, isRiichi: false, riichiDiscardIndex: null },
+      { id: 'player3', name: 'CPU 2', hand: [], discards: [], melds: [], isDealer: false, score: 25000, isRiichi: false, riichiDiscardIndex: null },
+      { id: 'player4', name: 'CPU 3', hand: [], discards: [], melds: [], isDealer: false, score: 25000, isRiichi: false, riichiDiscardIndex: null },
     ];
 
     // Deal 13 tiles to each
@@ -58,6 +58,31 @@ const App: React.FC = () => {
     // Reset to menu
     setGameState(null);
   };
+
+  // Riichi Auto-Turn Handling (Human)
+  useEffect(() => {
+    if (!gameState || gameState.gameStatus !== 'playing') return;
+
+    // If it's my turn, I'm in Riichi, and it's discard phase (just drew)
+    if (gameState.currentPlayerIndex === 0 && gameState.players[0].isRiichi && gameState.turnState === 'discarding') {
+
+      // Check for Tsumo first
+      if (checkWin(gameState.players[0].hand)) {
+        // Allow user to click Tsumo. 
+        // Optional: Auto-Tsumo? For now, let them click for satisfaction.
+        return;
+      }
+
+      // Auto Discard the drawn tile (last one) after delay
+      const timer = setTimeout(() => {
+        const hand = gameState.players[0].hand;
+        const drawnTile = hand[hand.length - 1]; // Last added is drawn
+        handlePlayerDiscard(drawnTile.id);
+      }, 1000);
+      return () => clearTimeout(timer);
+    }
+
+  }, [gameState?.currentPlayerIndex, gameState?.gameStatus, gameState?.turnState, gameState?.players]);
 
   // AI Turn Handling
   useEffect(() => {
@@ -172,6 +197,11 @@ const App: React.FC = () => {
     currentPlayer.hand = sortHand(currentPlayer.hand.filter(t => t.id !== tileId));
     currentPlayer.discards.push(tileToDiscard);
 
+    // If in Riichi and index not set, this is the declaration discard
+    if (currentPlayer.isRiichi && currentPlayer.riichiDiscardIndex === null) {
+      currentPlayer.riichiDiscardIndex = currentPlayer.discards.length - 1;
+    }
+
     const newPlayers = [...gameState.players];
     newPlayers[0] = currentPlayer;
 
@@ -227,6 +257,23 @@ const App: React.FC = () => {
         yakuResult: yakuList
       } : null);
     }
+  };
+
+  const handleRiichi = () => {
+    if (!gameState || gameState.currentPlayerIndex !== 0) return;
+    const me = gameState.players[0];
+    if (me.score < 1000) return;
+
+    const newPlayers = [...gameState.players];
+    newPlayers[0] = { ...me, isRiichi: true, score: me.score - 1000 };
+
+    // In a real game, you declare Riichi THEN discard.
+    // Here, we just set the status. The UI should force the player to discard properly (and only valid ones? - MVP: Just set status)
+    // Actually, after declaring Riichi, you MUST discard a tile that maintains Tenpai. 
+    // For MVP: Just set flag, deduct score, play sound.
+
+    // soundManager.playCall('riichi'); // TODO: Add sound
+    setGameState(prev => prev ? { ...prev, players: newPlayers } : null);
   };
 
   const handleNaki = (action: 'ron' | 'pon' | 'chi' | 'kan' | 'skip', selectedChiCombo?: TileType[]) => {
@@ -466,6 +513,14 @@ const App: React.FC = () => {
             {gameState.gameMode === 'east' ? 'Tonpuu (East)' : 'Hanchan (South)'}
             <br />Round {gameState.currentRound}
           </div>
+
+          {/* Riichi Sticks */}
+          <div style={{ marginTop: 10, display: 'flex', justifyContent: 'center', gap: 5 }}>
+            {gameState.players.filter(p => p.isRiichi).map((_, i) => (
+              <div key={i} style={{ width: 40, height: 6, background: '#e91e63', borderRadius: 3, boxShadow: '0 0 5px #e91e63' }} title="1000 point stick" />
+            ))}
+          </div>
+
         </div>
 
         {/* Discards Area */}
@@ -475,8 +530,8 @@ const App: React.FC = () => {
 
           {/* Player 1 (Bottom) */}
           <div style={{ position: 'absolute', bottom: 130, left: '50%', transform: 'translateX(-50%)', display: 'flex', flexWrap: 'wrap', width: 340, justifyContent: 'center', gap: 2 }}>
-            {gameState.players[0].discards.map(t => (
-              <div key={t.id} style={{ transform: 'scale(0.8)', position: 'relative' }}>
+            {gameState.players[0].discards.map((t, i) => (
+              <div key={t.id} style={{ transform: `scale(0.8) ${gameState.players[0].riichiDiscardIndex === i ? 'rotate(90deg) translateY(10px)' : ''}`, position: 'relative' }}>
                 <Tile tile={t} />
                 {gameState.lastDiscardedTile?.id === t.id && gameState.turnState === 'interrupt_check' && (
                   <div style={{ position: 'absolute', inset: 0, border: '4px solid #ff5252', borderRadius: 6, boxShadow: '0 0 15px #ff5252' }} />
@@ -531,6 +586,20 @@ const App: React.FC = () => {
           ))}
           {/* Win Button */}
           <AnimatePresence>
+            {gameState.currentPlayerIndex === 0 && !gameState.players[0].isRiichi && canRiichi(gameState.players[0].hand, gameState.players[0].melds, gameState.players[0].score) && gameState.turnState === 'discarding' && (
+              <button
+                onClick={handleRiichi}
+                style={{
+                  position: 'absolute', top: -140, left: '50%', transform: 'translateX(-50%)',
+                  background: '#e91e63', color: 'white', border: '2px solid #fff',
+                  padding: '5px 20px', borderRadius: 20, fontSize: '1.2rem', fontWeight: 'bold', cursor: 'pointer',
+                  boxShadow: '0 0 10px rgba(233, 30, 99, 0.6)'
+                }}
+              >
+                RIICHI
+              </button>
+            )}
+
             {gameState.currentPlayerIndex === 0 && checkWin(gameState.players[0].hand) && (
               <motion.button
                 initial={{ scale: 0, opacity: 0 }}

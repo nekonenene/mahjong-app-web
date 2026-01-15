@@ -232,3 +232,31 @@ export const getChiCombinations = (hand: Tile[], discard: Tile): Tile[][] => {
 
   return combos;
 };
+
+export const canRiichi = (hand: Tile[], melds: unknown[], score: number): boolean => {
+  // 1. Must be Menzen (Closed Hand) - No melds (except Ankan, not implemented yet)
+  if (melds.length > 0) return false;
+
+  // 2. Must have >= 1000 points
+  if (score < 1000) return false;
+
+  // 3. Must be Tenpai after discarding one tile
+  // We check this by removing each tile in hand, checking if the remainder is "Tenpai".
+  // "Tenpai" means getWaitingTiles returns > 0.
+
+  // Optimization: Only check if sorting/finding waits takes too long? 
+  // No, 14 checks is fine.
+
+  // NOTE: This logic assumes we call this BEFORE discarding.
+  // So hand is 14 tiles. We check if removing any 1 tile leaves us with a hand that has a waiter.
+
+  const possibleDiscards = Array.from(new Set(hand.map(t => t.id))); // Unique by ID to avoid redundant checks? Actually we need specific tile. uniqueness is good.
+
+  for (const tileId of possibleDiscards) {
+    const tempHand = hand.filter(t => t.id !== tileId);
+    // Does this 13-tile hand have a wait?
+    if (getWaitingTiles(tempHand).length > 0) return true;
+  }
+
+  return false;
+};

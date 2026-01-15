@@ -24,6 +24,8 @@ export interface Player {
   melds: Meld[]; // Open sets
   isDealer: boolean;
   score: number;
+  isRiichi: boolean;
+  riichiDiscardIndex: number | null; // Index of the tile stored in discards that was the declaration
 }
 
 export type GameMode = 'east' | 'south'; // Tonpuusen (East only) or Hanchan (South)
