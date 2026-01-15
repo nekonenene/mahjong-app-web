@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import type { Tile as TileType, GameState, Player, GameMode } from './types/mahjong';
-import { createWall, shuffleWall, sortHand, checkWin, canPon, canChi, canKan, canRon, getChiCombinations } from './logic/engine';
+import { createWall, shuffleWall, sortHand, checkWin, canPon, canChi, canKan, canRon, getChiCombinations, getWinningStructure } from './logic/engine';
+import { evaluateYaku, YakuResult } from './logic/yaku';
 import { getDiscardTile } from './logic/ai';
 import { soundManager } from './logic/audio';
 import Tile from './components/Tile';
@@ -207,11 +208,23 @@ const App: React.FC = () => {
     if (!gameState || gameState.currentPlayerIndex !== 0) return;
     if (checkWin(gameState.players[0].hand)) {
       soundManager.playWin();
+
+      const yakuList = evaluateYaku(
+        gameState.players[0].hand,
+        gameState.players[0].melds,
+        gameState.players[0].hand[gameState.players[0].hand.length - 1], // Last drawn tile
+        false, // Tsumo
+        gameState.players[0].isDealer,
+        2, // Round Wind (South for Hanchan usually, but simple assumption) -> TODO: fix
+        1 // Seat Wind (East) -> TODO: dynamic 
+      );
+
       setGameState(prev => prev ? {
         ...prev,
         gameStatus: 'ended',
         winner: prev.players[0],
-        winningHand: prev.players[0].hand
+        winningHand: prev.players[0].hand,
+        yakuResult: yakuList
       } : null);
     }
   };
@@ -349,11 +362,22 @@ const App: React.FC = () => {
       const winner = gameState.players[0];
       const newHand = sortHand([...winner.hand, gameState.lastDiscardedTile!]);
 
+      const yakuList = evaluateYaku(
+        newHand,
+        winner.melds,
+        gameState.lastDiscardedTile!,
+        true, // Ron
+        winner.isDealer,
+        2, // Round
+        1  // Seat
+      );
+
       setGameState(prev => prev ? {
         ...prev,
         gameStatus: 'ended',
         winner: winner,
         winningHand: newHand,
+        yakuResult: yakuList,
         pendingAction: null
       } : null);
     } else {
@@ -383,6 +407,24 @@ const App: React.FC = () => {
             animate={{ opacity: 1 }}
           >
             <h1>{gameState.winner.name} Wins!</h1>
+
+            {/* Yaku Display */}
+            <div style={{ background: 'rgba(0,0,0,0.5)', padding: 15, borderRadius: 8, marginBottom: 20, minWidth: 200 }}>
+              {gameState.yakuResult && gameState.yakuResult.length > 0 ? (
+                gameState.yakuResult.map((y, i) => (
+                  <div key={i} style={{ display: 'flex', justifyContent: 'space-between', color: '#fff' }}>
+                    <span>{y.name}</span>
+                    <span>{y.han} Han</span>
+                  </div>
+                ))
+              ) : (
+                <div style={{ color: '#aaa' }}>No Yaku (Kui-tan disabled?)</div>
+              )}
+              <div style={{ borderTop: '1px solid #999', marginTop: 10, paddingTop: 5, textAlign: 'right', fontWeight: 'bold' }}>
+                Total: {gameState.yakuResult?.reduce((sum, y) => sum + y.han, 0) || 0} Han
+              </div>
+            </div>
+
             <motion.div
               style={{ display: 'flex', gap: 8, marginBottom: 40 }}
               initial={{ scale: 0.8 }}

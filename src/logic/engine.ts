@@ -68,38 +68,46 @@ export const sortHand = (hand: Tile[]): Tile[] => {
   });
 };
 
-export const checkWin = (hand: Tile[]): boolean => {
-  if (hand.length !== 14) return false;
+export interface HandStructure {
+  pair: Tile[];
+  sets: Tile[][];
+}
 
+// Full check that returns the structure if valid
+export const getWinningStructure = (hand: Tile[]): HandStructure | null => {
+  if (hand.length !== 14) return null;
   const sortedHand = sortHand(hand);
 
-  // Recursive backtracking to find 4 sets + 1 pair
-  const findSets = (tiles: Tile[], setsFound: number, pairFound: boolean): boolean => {
-    if (tiles.length === 0) return setsFound === 4 && pairFound;
+  // Recursive backtracking that returns the sets
+  const findSets = (tiles: Tile[], sets: Tile[][], pair: Tile[] | null): HandStructure | null => {
+    if (tiles.length === 0) {
+      return (sets.length === 4 && pair) ? { pair, sets } : null;
+    }
 
-    // Try to find a pair if we haven't yet
-    if (!pairFound) {
+    // Try Pair
+    if (!pair) {
       for (let i = 0; i < tiles.length - 1; i++) {
         if (tiles[i].suit === tiles[i + 1].suit && tiles[i].value === tiles[i + 1].value) {
           const remaining = [...tiles];
-          remaining.splice(i, 2);
-          if (findSets(remaining, setsFound, true)) return true;
+          const p = remaining.splice(i, 2); // Remove pair
+          const res = findSets(remaining, sets, p);
+          if (res) return res;
         }
       }
     }
 
-    // Try to find a Triplet (Pon)
+    // Try Triplet
     if (tiles.length >= 3) {
       if (tiles[0].suit === tiles[1].suit && tiles[0].suit === tiles[2].suit &&
         tiles[0].value === tiles[1].value && tiles[0].value === tiles[2].value) {
         const remaining = [...tiles];
-        remaining.splice(0, 3);
-        if (findSets(remaining, setsFound + 1, pairFound)) return true;
+        const tri = remaining.splice(0, 3);
+        const res = findSets(remaining, [...sets, tri], pair);
+        if (res) return res;
       }
     }
 
-    // Try to find a Sequence (Chi) - only for numbered suits (not winds/dragons)
-    // Simplified check: assumes sorted tiles
+    // Try Sequence
     if (tiles.length >= 3 && tiles[0].suit !== 'wind' && tiles[0].suit !== 'dragon') {
       const first = tiles[0];
       const secondIdx = tiles.findIndex(t => t.suit === first.suit && t.value === first.value + 1);
@@ -107,28 +115,22 @@ export const checkWin = (hand: Tile[]): boolean => {
 
       if (secondIdx !== -1 && thirdIdx !== -1) {
         const remaining = [...tiles];
-        // Remove strictly by index, highest first to avoid shifting
-        // Note: thirdIdx > secondIdx > 0 is guaranteed by findIndex logic on sorted/distinct-ish search
-        // But indices change after splice, so remove decreasingly or by Id
-        const t3 = remaining[thirdIdx];
-        const t2 = remaining[secondIdx];
-        const t1 = remaining[0];
-
-        // Actually safer to filter by ID since we know exactly which tiles we picked? 
-        // No, multiple identical tiles might exist. We must remove specific instances.
-        // Let's modify remaining array carefully.
-        remaining.splice(thirdIdx, 1);
-        remaining.splice(secondIdx, 1);
-        remaining.splice(0, 1);
-
-        if (findSets(remaining, setsFound + 1, pairFound)) return true;
+        // Splice order matters: highest index first
+        const t3 = remaining.splice(thirdIdx, 1)[0];
+        const t2 = remaining.splice(secondIdx, 1)[0];
+        const t1 = remaining.splice(0, 1)[0];
+        const res = findSets(remaining, [...sets, [t1, t2, t3]], pair);
+        if (res) return res;
       }
     }
-
-    return false;
+    return null;
   };
 
-  return findSets(sortedHand, 0, false);
+  return findSets(sortedHand, [], null);
+};
+
+export const checkWin = (hand: Tile[]): boolean => {
+  return getWinningStructure(hand) !== null;
 };
 
 // Check if a player can Pon (Triplet) off a discarded tile
