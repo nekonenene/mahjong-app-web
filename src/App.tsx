@@ -319,14 +319,36 @@ const App: React.FC = () => {
       const meldTiles = [...matchTiles, discard];
       const remainingHand = hand.filter(t => !matchTiles.some(m => m.id === t.id));
 
+      // Draw Rinshan (Replacement Tile)
+      // For simplicity in this MVP, we draw from the front of the wall (standard draw)
+      // instead of maintaining a strictly separate dead wall.
+      const newWall = [...gameState.wall];
+      const rinshanTile = newWall.shift();
+
+      if (!rinshanTile) {
+        // Wall empty, end game (Draw)
+        setGameState(prev => prev ? { ...prev, gameStatus: 'ended' } : null);
+        return;
+      }
+
       const newPlayers = [...gameState.players];
-      newPlayers[0] = { ...newPlayers[0], hand: remainingHand, melds: [...newPlayers[0].melds, { type: 'kan', tiles: meldTiles }] };
+      newPlayers[0] = {
+        ...newPlayers[0],
+        hand: [...remainingHand, rinshanTile], // Add replacement tile
+        melds: [...newPlayers[0].melds, { type: 'kan', tiles: meldTiles }]
+      };
 
       const discarderIdx = gameState.currentPlayerIndex;
       newPlayers[discarderIdx].discards = newPlayers[discarderIdx].discards.slice(0, -1);
 
       setGameState(prev => prev ? {
-        ...prev, players: newPlayers, currentPlayerIndex: 0, turnState: 'discarding', pendingAction: null, lastDiscardedTile: null
+        ...prev,
+        players: newPlayers,
+        wall: newWall, // Update wall
+        currentPlayerIndex: 0,
+        turnState: 'discarding',
+        pendingAction: null,
+        lastDiscardedTile: null
       } : null);
 
     } else if (action === 'ron') {
