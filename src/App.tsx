@@ -316,11 +316,15 @@ const App: React.FC = () => {
         struct,
         // Flags
         gameState.players[0].isRiichi,
+        false, // isDoubleRiichi (TODO)
         true, // isTsumo
         false, // isIppatsu
         false, // isRinshan
         gameState.wall.length === 0, // isHaitei
-        false // isHoutei
+        false, // isHoutei
+        false, // isTenhou (TODO)
+        false, // isChiihou (TODO)
+        false // isChankan
       );
 
       const han = yakuList.reduce((sum, y) => sum + y.han, 0);
@@ -502,12 +506,17 @@ const App: React.FC = () => {
     } else if (action === 'ron') {
       soundManager.playWin();
       const winner = gameState.players[0];
-      const newHand = sortHand([...winner.hand, gameState.lastDiscardedTile!]);
+      // Combine hand + melds tiles (flattened) + valid winner tile for structure check
+      // NOTE: getWinningStructure expects 14 tiles.
+      // If we have melds, we must include them to make 14.
+      const allTiles = [...winner.hand, ...winner.melds.flatMap(m => m.tiles), gameState.lastDiscardedTile!];
+      const newHand = sortHand(allTiles); // Full 14 tiles
+
       const struct = getWinningStructure(newHand);
       if (!struct) return;
 
       const yakuList = evaluateYaku(
-        newHand,
+        winner.hand, // Pass ORIGINAL hand (uncombined) for separation logic
         winner.melds,
         gameState.lastDiscardedTile!,
         true, // Ron
@@ -518,11 +527,15 @@ const App: React.FC = () => {
         struct,
         // Flags
         winner.isRiichi, // isRiichi
+        false, // isDoubleRiichi (TODO)
         false, // isTsumo
         false, // isIppatsu
         false, // isRinshan
         false, // isHaitei (Ron cannot be Haitei)
-        gameState.wall.length === 0 // isHoutei (Ron on last discard)
+        gameState.wall.length === 0, // isHoutei
+        false, // isTenhou
+        false, // isChiihou
+        false // isChankan (TODO)
       );
 
       const han = yakuList.reduce((sum, y) => sum + y.han, 0);

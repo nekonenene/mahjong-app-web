@@ -22,11 +22,15 @@ export const evaluateYaku = (
   structure: any, // HandStructure
   // Situational Flags
   isRiichi: boolean,
+  isDoubleRiichi: boolean, // Added
   isTsumo: boolean,
   isIppatsu: boolean,
   isRinshan: boolean,
   isHaitei: boolean,
-  isHoutei: boolean
+  isHoutei: boolean,
+  isTenhou: boolean,
+  isChiihou: boolean,
+  isChankan: boolean
 ): YakuResult[] => {
   const yakuList: YakuResult[] = [];
   const isOpenHand = melds.length > 0;
@@ -146,12 +150,15 @@ export const evaluateYaku = (
   // SKIP standard yaku if Chiitoitsu
   if (structure.type !== 'chiitoitsu') {
     // --- STANDARD YAKU ---
-    // 3. Yakuhai
+    // 3. Yakuhai (Standard)
     const allSets = [...structure.sets, ...melds.map((m: any) => m.tiles)];
+    let dragonTriplets = 0;
+
     allSets.forEach((set: Tile[]) => {
       if (set.length === 3 && set[0].value === set[1].value) { // Triplet
         const t = set[0];
         if (t.suit === 'dragon') {
+          dragonTriplets++;
           if (t.value === 1) yakuList.push({ name: 'Yakuhai (White)', han: 1 });
           if (t.value === 2) yakuList.push({ name: 'Yakuhai (Green)', han: 1 });
           if (t.value === 3) yakuList.push({ name: 'Yakuhai (Red)', han: 1 });
@@ -163,7 +170,16 @@ export const evaluateYaku = (
       }
     });
 
-    // 4. Pinfu
+    // Shousangen (Little Three Dragons)
+    // 2 Dragon Triplets + 1 Dragon Pair
+    if (dragonTriplets === 2) {
+      const pair = structure.pair;
+      if (pair && pair[0].suit === 'dragon') {
+        yakuList.push({ name: 'Shousangen', han: 2 });
+      }
+    }
+
+    // 4. Pinfu (Logic unchanged)
     if (!isOpenHand) {
       const sets = structure.sets;
       const pair = structure.pair;
@@ -171,12 +187,8 @@ export const evaluateYaku = (
       if (pair) {
         const pairTile = pair[0];
         let isValuedPair = false;
-        // Dragon
         if (pairTile.suit === 'dragon') isValuedPair = true;
-        // Winds
-        if (pairTile.suit === 'wind') {
-          if (pairTile.value === roundWind || pairTile.value === seatWind) isValuedPair = true;
-        }
+        if (pairTile.suit === 'wind' && (pairTile.value === roundWind || pairTile.value === seatWind)) isValuedPair = true;
 
         if (isAllSequences && !isValuedPair) {
           yakuList.push({ name: 'Pinfu', han: 1 });
@@ -184,14 +196,17 @@ export const evaluateYaku = (
       }
     }
 
-    // 5. Iipeiko
+    // 5. Iipeiko & Ryanpeiko
     if (!isOpenHand) {
       const seqs = structure.sets.filter((s: Tile[]) => s[0].value !== s[1].value);
       const sigs = seqs.map((s: Tile[]) => `${s[0].suit}-${s[0].value}`);
-      // Check for dup
-      if (sigs.some((sig: string, i: number) => sigs.indexOf(sig) !== i)) {
-        yakuList.push({ name: 'Iipeiko', han: 1 });
-      }
+      // Count occurrences
+      const counts: Record<string, number> = {};
+      sigs.forEach((s: string) => counts[s] = (counts[s] || 0) + 1);
+      const pairs = Object.values(counts).filter(c => c >= 2).length;
+
+      if (pairs === 2) yakuList.push({ name: 'Ryanpeiko', han: 3 });
+      else if (pairs === 1) yakuList.push({ name: 'Iipeiko', han: 1 });
     }
 
     // 6. Sanshoku / Itsu
@@ -238,18 +253,53 @@ export const evaluateYaku = (
     const trips = [...structure.sets, ...melds.map((m: any) => m.tiles)].filter((g: any) => g[0].value === g[1].value);
     if (trips.length === 4) yakuList.push({ name: 'Toitoi', han: 2 });
 
+    // Sanshoku Doukou (Three Color Triplets)
+    const tripletHeads = [...structure.sets, ...melds.map((m: any) => m.tiles)]
+      .filter((g: any) => g.length >= 3 && g[0].value === g[1].value)
+      .map((g: any) => ({ s: g[0].suit, v: g[0].value }));
+
+    const tripsByVal: any = {};
+    tripletHeads.forEach((h: any) => {
+      if (!tripsByVal[h.v]) tripsByVal[h.v] = new Set();
+      tripsByVal[h.v].add(h.s);
+    });
+    if (Object.values(tripsByVal).some((set: any) => set.has('man') && set.has('pin') && set.has('sou'))) {
+      yakuList.push({ name: 'Sanshoku Doukou', han: 2 });
+    }
+
+    // Sankantsu (Three Quads)
+    const kans = melds.filter(m => m.type === 'kan' || (m.type as string) === 'ankan').length;
+    if (kans === 3) yakuList.push({ name: 'Sankantsu', han: 2 });
+    if (kans === 4) yakumanList.push({ name: 'Suukantsu', han: 13 });
+
+    // Sanankou (Three Concealed Triplets)
+    const totalTrips = structure.sets.filter((s: any) => s[0].value === s[1].value).length;
+    const openTrips = melds.filter(m => m.type === 'pon' || m.type === 'kan').length;
+    let concealed = totalTrips - openTrips;
+    if (!isTsumo && !_isRon) { /* should not happen */ }
+    if (!isTsumo) { // Ron
+      // Assume winning tile completes a set, making it open.
+      concealed--;
+    }
+    if (concealed >= 3) yakuList.push({ name: 'Sanankou', han: 2 });
+
+
+
+
+
     // --- SITUATIONAL YAKU ---
-    // Menzen Tsumo (Closed Hand Tsumo)
+    // Menzen Tsumo
     if (!isOpenHand && isTsumo) {
       yakuList.push({ name: 'Menzen Tsumo', han: 1 });
     }
   }
 
-  // Riichi / Ippatsu (Can imply Closed Hand but we trust the flag)
+  // Riichi / Ippatsu / Double Riichi
   if (isRiichi) {
-    yakuList.push({ name: 'Riichi', han: 1 });
+    if (isDoubleRiichi) yakuList.push({ name: 'Double Riichi', han: 2 });
+    else yakuList.push({ name: 'Riichi', han: 1 });
+
     if (isIppatsu) yakuList.push({ name: 'Ippatsu', han: 1 });
-    // Double Riichi not tracked yet
   }
 
   // Haitei / Houtei
@@ -258,7 +308,13 @@ export const evaluateYaku = (
 
   // Rinshan
   if (isRinshan) yakuList.push({ name: 'Rinshan Kaihou', han: 1 });
-  // Chankan (not tracked yet)
+
+  // Chankan
+  if (isChankan) yakuList.push({ name: 'Chankan', han: 1 });
+
+  // Tenhou / Chiihou (Yakuman)
+  if (isTenhou) yakumanList.push({ name: 'Tenhou', han: 13 });
+  if (isChiihou) yakumanList.push({ name: 'Chiihou', han: 13 });
 
   // --- Dora ---
   let doraCount = 0;
