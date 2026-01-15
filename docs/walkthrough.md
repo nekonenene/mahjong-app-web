@@ -38,11 +38,11 @@ We have implemented the following core Mahjong mechanics:
 ## 📸 Demo
 
 ### Title Screen
-![Title Screen](docs/title_screen_1768455649220.png)
+![Title Screen](title_screen_1768455649220.png)
 
 ### Game Board (In-Game)
 *Shown: Player Hand, Discards, Wall Count, and **Dora Indicators** (Center).*
-![Game Board](docs/game_board_dora_score_1768455678727.png)
+![Game Board](game_board_dora_score_1768455678727.png)
 
 ## ✅ Verification
 
