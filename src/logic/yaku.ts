@@ -151,7 +151,7 @@ export const evaluateYaku = (
   if (structure.type !== 'chiitoitsu') {
     // --- STANDARD YAKU ---
     // 3. Yakuhai (Standard)
-    const allSets = [...structure.sets, ...melds.map((m: any) => m.tiles)];
+    const allSets = [...structure.sets];
     let dragonTriplets = 0;
 
     allSets.forEach((set: Tile[]) => {
@@ -211,7 +211,7 @@ export const evaluateYaku = (
 
     // 6. Sanshoku / Itsu
     // Reuse all sets (hand sets + melds) for Sequence checks
-    const seqs = [...structure.sets, ...melds.map((m: any) => m.tiles)].filter((s: any) => s[0].value !== s[1].value);
+    const seqs = structure.sets.filter((s: any) => s[0].value !== s[1].value);
     const heads = seqs.map((s: any) => ({ s: s[0].suit, v: s[0].value }));
 
     // Sanshoku
@@ -233,7 +233,7 @@ export const evaluateYaku = (
     });
 
     // 7. Terminals (Chanta/Junchan/Honroutou/Toitoi)
-    const allGroups = [...structure.sets, structure.pair!, ...melds.map((m: any) => m.tiles)];
+    const allGroups = [...structure.sets, structure.pair!];
     // Check every group has at least one terminal/honor
     const everyHasTermHonor = allGroups.every((g: any) => g.some(isTerminalOrHonor));
     // Check every group has at least one terminal (no honors)
@@ -250,11 +250,11 @@ export const evaluateYaku = (
     }
 
     // Toitoi
-    const trips = [...structure.sets, ...melds.map((m: any) => m.tiles)].filter((g: any) => g[0].value === g[1].value);
+    const trips = structure.sets.filter((g: any) => g[0].value === g[1].value);
     if (trips.length === 4) yakuList.push({ name: '対々和 (Toitoi)', han: 2 });
 
     // Sanshoku Doukou (Three Color Triplets)
-    const tripletHeads = [...structure.sets, ...melds.map((m: any) => m.tiles)]
+    const tripletHeads = structure.sets
       .filter((g: any) => g.length >= 3 && g[0].value === g[1].value)
       .map((g: any) => ({ s: g[0].suit, v: g[0].value }));
 
