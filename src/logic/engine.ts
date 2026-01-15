@@ -104,7 +104,20 @@ export const getWinningStructure = (hand: Tile[]): HandStructure | null => {
     return { type: 'chiitoitsu', pair: null, sets: [] };
   }
 
-  // 2. Standard Check (4 Sets + 1 Pair)
+  // 2. Check Kokushi Musou (Thirteen Orphans)
+  // Must be 13 distinct terminals/honors + 1 pair of one of them.
+  // Actually, standard check: 1,9m, 1,9p, 1,9s, E, S, W, N, W, G, R (13 types)
+  // And total 14 tiles.
+  const uniqueId = new Set(sortedHand.map(t => `${t.suit}-${t.value}`));
+  if (uniqueId.size === 13) {
+    // Check if all are terminals/honors
+    const allTerminals = sortedHand.every(isTerminalOrHonor);
+    if (allTerminals) {
+      return { type: 'kokushi', pair: null, sets: [] };
+    }
+  }
+
+  // 3. Standard Check (4 Sets + 1 Pair)
   const findSets = (tiles: Tile[], sets: Tile[][], pair: Tile[] | null): HandStructure | null => {
     if (tiles.length === 0) {
       return (sets.length === 4 && pair) ? { type: 'standard', pair, sets } : null;

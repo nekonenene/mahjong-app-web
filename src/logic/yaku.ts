@@ -31,13 +31,96 @@ export const evaluateYaku = (
   const yakuList: YakuResult[] = [];
   const isOpenHand = melds.length > 0;
 
+  // --- YAKUMAN CHECKS ---
+  const yakumanList: YakuResult[] = [];
+  const allTiles = [...hand, ...melds.flatMap(m => m.tiles)];
+
+  // 1. Kokushi Musou
+  if (structure.type === 'kokushi') {
+    yakumanList.push({ name: 'Kokushi Musou', han: 13 });
+  }
+
+  // 2. Daisangen
+  const dragonCounts = {
+    white: allTiles.filter(t => t.suit === 'dragon' && t.value === 1).length,
+    green: allTiles.filter(t => t.suit === 'dragon' && t.value === 2).length,
+    red: allTiles.filter(t => t.suit === 'dragon' && t.value === 3).length
+  };
+  if (dragonCounts.white >= 3 && dragonCounts.green >= 3 && dragonCounts.red >= 3) {
+    yakumanList.push({ name: 'Daisangen', han: 13 });
+  }
+
+  // 3. Four Winds
+  const windCounts = {
+    east: allTiles.filter(t => t.suit === 'wind' && t.value === 1).length,
+    south: allTiles.filter(t => t.suit === 'wind' && t.value === 2).length,
+    west: allTiles.filter(t => t.suit === 'wind' && t.value === 3).length,
+    north: allTiles.filter(t => t.suit === 'wind' && t.value === 4).length
+  };
+  const windTriplets = Object.values(windCounts).filter(c => c >= 3).length;
+  const windPairs = Object.values(windCounts).filter(c => c === 2).length;
+
+  if (windTriplets === 4) {
+    yakumanList.push({ name: 'Daisuushii', han: 13 });
+  } else if (windTriplets === 3 && windPairs === 1) {
+    yakumanList.push({ name: 'Shousuushii', han: 13 });
+  }
+
+  // 4. Tsuuiisou
+  if (allTiles.every(t => t.suit === 'wind' || t.suit === 'dragon')) {
+    yakumanList.push({ name: 'Tsuuiisou', han: 13 });
+  }
+
+  // 5. Ryuuiisou
+  const isGreen = (t: Tile) => {
+    if (t.suit === 'dragon' && t.value === 2) return true;
+    if (t.suit === 'sou') return [2, 3, 4, 6, 8].includes(t.value);
+    return false;
+  };
+  if (allTiles.every(isGreen)) {
+    yakumanList.push({ name: 'Ryuuiisou', han: 13 });
+  }
+
+  // 6. Chinroutou
+  const isTerm = (t: Tile) => (t.suit !== 'wind' && t.suit !== 'dragon' && (t.value === 1 || t.value === 9));
+  if (allTiles.every(isTerm)) {
+    yakumanList.push({ name: 'Chinroutou', han: 13 });
+  }
+
+  // 7. Suuankou (Simplified)
+  // Must be Standard + Closed + 4 Triplets
+  if (structure.type === 'standard' && !isOpenHand) {
+    const triplets = structure.sets.filter((s: any) => s[0].value === s[1].value);
+    if (triplets.length === 4) {
+      if (isTsumo) yakumanList.push({ name: 'Suuankou', han: 13 });
+      // If Ron, strictly it's Sanankou unless Tanki wait. Ignoring for MVP.
+    }
+  }
+
+  // 8. Chuuren Poutou
+  if (!isOpenHand && structure.type === 'standard') {
+    const s = allTiles[0].suit;
+    if (s !== 'wind' && s !== 'dragon' && allTiles.every(t => t.suit === s)) {
+      const counts: number[] = Array(10).fill(0);
+      allTiles.forEach(t => counts[t.value]++);
+      if (counts[1] >= 3 && counts[9] >= 3 &&
+        counts[2] >= 1 && counts[3] >= 1 && counts[4] >= 1 && counts[5] >= 1 &&
+        counts[6] >= 1 && counts[7] >= 1 && counts[8] >= 1) {
+        yakumanList.push({ name: 'Chuuren Poutou', han: 13 });
+      }
+    }
+  }
+
+  if (yakumanList.length > 0) return yakumanList;
+
   // --- 0. Special Hands: Chiitoitsu ---
   if (structure.type === 'chiitoitsu') {
     yakuList.push({ name: 'Chiitoitsu (Seven Pairs)', han: 2 });
   }
 
   // Combine for global checks
-  const allTiles = [...hand, ...melds.flatMap(m => m.tiles)];
+  // const allTiles = [...hand, ...melds.flatMap(m => m.tiles)]; // Already declared above
+
 
   // --- 1. Tanyao (All Simples) ---
   const hasTerminal = allTiles.some(isTerminalOrHonor);
