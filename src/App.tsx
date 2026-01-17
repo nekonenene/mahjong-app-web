@@ -375,7 +375,12 @@ const App: React.FC = () => {
 
     const newPlayers = [...state.players];
     // Reset Temporary Furiten on Draw
-    newPlayers[nextPlayerIndex] = { ...newPlayers[nextPlayerIndex], isTemporaryFuriten: false };
+    // Also Reset Ippatsu Eligibility (One-shot cycle ends on draw)
+    newPlayers[nextPlayerIndex] = {
+      ...newPlayers[nextPlayerIndex],
+      isTemporaryFuriten: false,
+      isIppatsuEligible: false
+    };
 
     if (nextPlayerIndex === 0) {
       // Human: Append, don't sort yet
@@ -435,6 +440,7 @@ const App: React.FC = () => {
       const noMeldsOnTable = gameState.players.every(p => p.melds.length === 0);
       currentPlayer.isRiichi = true;
       currentPlayer.isDoubleRiichi = isFirstTurn && noMeldsOnTable;
+      currentPlayer.isIppatsuEligible = true; // Set Ippatsu flag
       currentPlayer.score -= 1000;
       newRiichiSticks += 1;
     }
@@ -513,7 +519,7 @@ const App: React.FC = () => {
         gameState.players[0].isRiichi,
         gameState.players[0].isDoubleRiichi,
         true, // isTsumo
-        false, // isIppatsu
+        !!(gameState.players[0].isRiichi && gameState.players[0].isIppatsuEligible), // isIppatsu
         false, // isRinshan
         gameState.wall.length === 0, // isHaitei
         false, // isHoutei
@@ -711,7 +717,8 @@ const App: React.FC = () => {
       const remainingHand = hand.filter(t => !matchTiles.some(m => m.id === t.id));
 
       // Update User
-      const newPlayers = [...gameState.players];
+      // Clear Ippatsu for ALL players on any call
+      const newPlayers = gameState.players.map(p => ({ ...p, isIppatsuEligible: false }));
       const me = { ...newPlayers[0] };
       me.hand = remainingHand;
       me.melds = [...me.melds, { type: 'pon', tiles: meldTiles }];
@@ -749,7 +756,7 @@ const App: React.FC = () => {
         // Important: filter out exactly the tiles IDs used
         const remainingHand = hand.filter(t => !matchTiles.some(m => m.id === t.id));
 
-        const newPlayers = [...gameState.players];
+        const newPlayers = gameState.players.map(p => ({ ...p, isIppatsuEligible: false }));
         newPlayers[0] = { ...newPlayers[0], hand: remainingHand, melds: [...newPlayers[0].melds, { type: 'chi', tiles: meldTiles }] };
         const discarderIdx = gameState.currentPlayerIndex;
         newPlayers[discarderIdx].discards = newPlayers[discarderIdx].discards.slice(0, -1);
@@ -793,7 +800,8 @@ const App: React.FC = () => {
 
       // Add Rinshan, Add Meld
       // Daiminkan counts as open meld.
-      const newPlayers = [...gameState.players];
+      // Clear Ippatsu for ALL players on any call
+      const newPlayers = gameState.players.map(p => ({ ...p, isIppatsuEligible: false }));
       const me = { ...newPlayers[0] };
       me.hand = [...remainingHand, rinshanTile];
       me.melds = [...me.melds, { type: 'kan', tiles: meldTiles }];
@@ -855,7 +863,7 @@ const App: React.FC = () => {
         winner.isRiichi,
         winner.isDoubleRiichi,
         false, // isTsumo
-        false, // isIppatsu
+        !!(winner.isRiichi && winner.isIppatsuEligible), // isIppatsu
         false, // isRinshan
         false, // isHaitei
         gameState.wall.length === 0, // isHoutei
