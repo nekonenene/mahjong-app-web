@@ -84,5 +84,6 @@ export interface GameState {
   uraDoraIndicators: Tile[];
   pendingAction: PendingAction | null;
   lastActionType?: 'draw' | 'discard' | 'call';
+  isRinshanReplacement?: boolean;
   isDebugMode: boolean;
 }

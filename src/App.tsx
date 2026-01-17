@@ -463,6 +463,8 @@ const App: React.FC = () => {
       players: newPlayers,
       riichiSticks: newRiichiSticks,
       lastDiscardedTile: tileToDiscard,
+      isRinshanReplacement: false, // Reset Rinshan flag
+      lastActionType: 'discard' as const,
       turnState: 'interrupt_check' as const
     };
 
@@ -520,7 +522,7 @@ const App: React.FC = () => {
         gameState.players[0].isDoubleRiichi,
         true, // isTsumo
         !!(gameState.players[0].isRiichi && gameState.players[0].isIppatsuEligible), // isIppatsu
-        false, // isRinshan
+        !!gameState.isRinshanReplacement, // isRinshan
         gameState.wall.length === 0, // isHaitei
         false, // isHoutei
         isTenhou,
@@ -634,6 +636,7 @@ const App: React.FC = () => {
       players: newPlayers,
       turnState: 'discarding',
       lastActionType: 'draw',
+      isRinshanReplacement: true,
       doraIndicators: newDoraInd ? [...prev.doraIndicators, newDoraInd] : prev.doraIndicators,
       uraDoraIndicators: newUraInd ? [...prev.uraDoraIndicators, newUraInd] : prev.uraDoraIndicators
     } : null);
@@ -820,6 +823,7 @@ const App: React.FC = () => {
         pendingAction: null,
         lastDiscardedTile: null,
         lastActionType: 'draw',
+        isRinshanReplacement: true,
         doraIndicators: newDoraInd ? [...prev.doraIndicators, newDoraInd] : prev.doraIndicators,
         uraDoraIndicators: newUraInd ? [...prev.uraDoraIndicators, newUraInd] : prev.uraDoraIndicators
       } : null);
