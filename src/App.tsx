@@ -1207,7 +1207,7 @@ const App: React.FC = () => {
             }
 
             const style: React.CSSProperties = {
-              margin: (i === gameState.players[0].hand.length - 1 && gameState.players[0].hand.length % 3 === 2) ? '0 0 0 15px' : '0',
+              margin: (i === gameState.players[0].hand.length - 1 && gameState.players[0].hand.length % 3 === 2 && gameState.lastActionType === 'draw') ? '0 0 0 15px' : '0',
               transition: 'all 0.2s',
               ...(isRiichiDeclaring && isValidDiscard ? {
                 transform: 'translateY(-20px)',
