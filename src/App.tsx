@@ -68,6 +68,7 @@ const App: React.FC = () => {
       doraIndicators: [doraIndicator],
       uraDoraIndicators: [currentWall.shift()!], // Consume for Ura
       pendingAction: null,
+      lastActionType: 'draw',
       isDebugMode: debug
     });
   };
