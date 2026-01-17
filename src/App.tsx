@@ -372,6 +372,9 @@ const App: React.FC = () => {
     // No sound for draw to keep it subtle
 
     const newPlayers = [...state.players];
+    // Reset Temporary Furiten on Draw
+    newPlayers[nextPlayerIndex] = { ...newPlayers[nextPlayerIndex], isTemporaryFuriten: false };
+
     if (nextPlayerIndex === 0) {
       // Human: Append, don't sort yet
       newPlayers[nextPlayerIndex] = {
@@ -536,7 +539,9 @@ const App: React.FC = () => {
         gameState.players[0].isDealer, // isDealer (Player 0)
         false, // isRon
         0, // Winner Index
-        null // Loser
+        null, // Loser
+        gameState.honba,
+        gameState.players.findIndex(p => p.isDealer)
       );
 
       const riichiBonus = gameState.riichiSticks * 1000;
@@ -669,8 +674,20 @@ const App: React.FC = () => {
       setChiCandidates(null);
       setGameState(prev => {
         if (!prev) return null;
+
+        let nextPlayers = [...prev.players];
+        if (prev.pendingAction?.canRon) {
+          const me = { ...nextPlayers[0] };
+          me.isTemporaryFuriten = true;
+          if (me.isRiichi) {
+            me.isRiichiFuriten = true;
+          }
+          nextPlayers[0] = me;
+        }
+
         return advanceTurn({
           ...prev,
+          players: nextPlayers,
           turnState: 'drawing',
           pendingAction: null
         });
@@ -865,7 +882,9 @@ const App: React.FC = () => {
         winner.isDealer, // isDealer
         true, // isRon
         0, // Winner (Human)
-        loserIndex
+        loserIndex,
+        gameState.honba,
+        gameState.players.findIndex(p => p.isDealer)
       );
 
       // Apply Score Update

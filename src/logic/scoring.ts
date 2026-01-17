@@ -184,7 +184,9 @@ export const calculateScore = (
   isDealer: boolean,
   isRon: boolean,
   winnerIndex: number, // 0-3
-  loserIndex: number | null // null if Tsumo
+  loserIndex: number | null, // null if Tsumo
+  honba: number = 0,
+  dealerIndex: number = 0 // Default to 0 if not provided, but should be passed
 ): ScoreResult => {
   // Cap Fu? 
   // Common caps: if Han >= 5, Fu ignored (Mangan+).
@@ -211,9 +213,13 @@ export const calculateScore = (
 
   if (isRon) {
     // Loser pays all
+    // Base Points
     let pointVal = 0;
     if (isDealer) pointVal = Math.ceil((basicPoints * 6) / 100) * 100;
     else pointVal = Math.ceil((basicPoints * 4) / 100) * 100;
+
+    // Honba (300 per counter)
+    pointVal += (honba * 300);
 
     if (loserIndex !== null) {
       payments[loserIndex] = pointVal;
@@ -221,29 +227,32 @@ export const calculateScore = (
     }
   } else {
     // Tsumo
-    if (isDealer) {
-      // Everyone pays 2x Basic
-      const pay = Math.ceil((basicPoints * 2) / 100) * 100;
-      // 3 opponents
-      total = pay * 3;
-      // We don't know opponent Indices easily without 0-3 iteration.
-      // Assuming 4 players 0,1,2,3.
-      [0, 1, 2, 3].forEach(i => {
-        if (i !== winnerIndex) payments[i] = pay;
-      });
-    } else {
-      // Dealer pays 2x, Others 1x
-      // Since we don't know who is dealer (arg missing), we simplify to split evenly.
-      // TODO: Pass dealerIndex to calculateScore for accurate Non-Dealer Tsumo scoring.
+    // Honba payment: Everyone pays 100 * honba
 
-      const pay = Math.ceil((basicPoints) / 100) * 100;
+    if (isDealer) {
+      // Dealer Win (Everyone pays 2x Basic)
+      const pay = Math.ceil((basicPoints * 2) / 100) * 100;
 
       [0, 1, 2, 3].forEach(i => {
         if (i !== winnerIndex) {
-          payments[i] = pay;
+          payments[i] = pay + (100 * honba);
+          total += payments[i];
         }
       });
-      total = pay * 3;
+    } else {
+      // Non-Dealer Win
+      // Dealer pays 2x Basic, Others 1x Basic
+      const dealerPay = Math.ceil((basicPoints * 2) / 100) * 100;
+      const otherPay = Math.ceil((basicPoints) / 100) * 100;
+
+      [0, 1, 2, 3].forEach(i => {
+        if (i !== winnerIndex) {
+          let p = (i === dealerIndex) ? dealerPay : otherPay;
+          p += (100 * honba);
+          payments[i] = p;
+          total += p;
+        }
+      });
     }
   }
 

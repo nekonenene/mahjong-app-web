@@ -35,6 +35,8 @@ export interface Player {
   isRiichi: boolean;
   isDoubleRiichi: boolean;
   riichiDiscardIndex: number | null;
+  isTemporaryFuriten?: boolean; // Doujun Furiten
+  isRiichiFuriten?: boolean;    // Permanent Furiten after Riichi miss
 }
 
 export interface YakuResult {

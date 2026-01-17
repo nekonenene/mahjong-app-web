@@ -711,14 +711,17 @@ export const getChiCombinations = (hand: Tile[], discard: Tile): Tile[][] => {
   return combos;
 };
 
-export const canRon = (hand: Tile[], discard: Tile, melds: Meld[] = [], discards: Tile[] = []): boolean => {
+export const canRon = (hand: Tile[], discard: Tile, melds: Meld[] = [], discards: Tile[] = [], isTemporaryFuriten: boolean = false, isRiichiFuriten: boolean = false): boolean => {
   // Check Yaku elsewhere (calling code does evaluateYaku)
   // This just checks generic Structure + Furiten
+
+  // 0. Explicit Furiten Checks
+  if (isTemporaryFuriten || isRiichiFuriten) return false;
 
   // 1. Structure Check
   if (!checkWin([...hand, discard], melds)) return false;
 
-  // 2. Furiten Check
+  // 2. Furiten Check (Standard: Discarded Winning Tile)
   // If any waiting tile is in my discards, I cannot Ron.
   const waits = getWaitingTiles(hand, melds);
 
