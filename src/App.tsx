@@ -15,6 +15,7 @@ const App: React.FC = () => {
   const [gameState, setGameState] = useState<GameState | null>(null);
   const [chiCandidates, setChiCandidates] = useState<TileType[][] | null>(null);
   const [kanCandidates, setKanCandidates] = useState<TileType[] | null>(null);
+  const [isMuted, setIsMuted] = useState(false);
 
   // Initial load - show menu
   useEffect(() => {
@@ -998,10 +999,28 @@ const App: React.FC = () => {
       </AnimatePresence>
 
       <div className="table-surface">
+
         {/* Helper buttons (Mute) */}
         <div style={{ position: 'absolute', top: 20, left: 20, zIndex: 10 }}>
-          <button onClick={() => soundManager.toggleMute()} style={{ background: 'none', border: '1px solid #444', color: '#888', padding: '5px 10px', cursor: 'pointer', borderRadius: 4 }}>
-            Toggle Sound
+          <button
+            onClick={() => {
+              const muted = soundManager.toggleMute();
+              setIsMuted(muted);
+            }}
+            style={{
+              background: isMuted ? 'rgba(255, 0, 0, 0.2)' : 'rgba(0, 255, 0, 0.2)',
+              border: `1px solid ${isMuted ? '#ff5252' : '#4caf50'}`,
+              color: isMuted ? '#ff5252' : '#4caf50',
+              padding: '5px 10px',
+              cursor: 'pointer',
+              borderRadius: 4,
+              display: 'flex',
+              alignItems: 'center',
+              gap: 5,
+              fontWeight: 'bold'
+            }}
+          >
+            {isMuted ? '🔇 Sound: OFF' : '🔊 Sound: ON'}
           </button>
         </div>
 
