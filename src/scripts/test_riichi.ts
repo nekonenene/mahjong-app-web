@@ -119,3 +119,36 @@ runTest("Open Pon (Block Riichi)", "123p456p789p12s", [{ type: 'pon', tiles: par
 const lowScoreHand = parseHand("123m456m789m11p23p");
 const lowScoreRes = canRiichi(lowScoreHand, [], 900);
 console.log(`[${lowScoreRes === false ? 'PASS' : 'FAIL'}] Low Score: Expected false, Got ${lowScoreRes}`);
+
+// 6. Kanchan (Closed Wait)
+// 111m 222m 333m 44p 13s
+// Sets: 111,222,333. Pair 44p. Taatsu 13s.
+// Shanten 0.
+runTest("Kanchan Wait", "111m222m333m44p13s", [], true);
+
+// 7. Penchan (Edge Wait)
+// 111m 222m 333m 44p 12s
+// Sets: 111,222,333. Pair 44p. Taatsu 12s.
+// Shanten 0.
+runTest("Penchan Wait", "111m222m333m44p12s", [], true);
+
+// 8. Shanpon (Double Pair Wait)
+// 111m 222m 333m 44p 55s
+// Sets: 3. Pairs: 44, 55.
+// One pair is Head, other is Taatsu.
+// Shanten 0.
+runTest("Shanpon Wait", "111m222m333m44p55s", [], true);
+
+// 9. Tanki (Single Wait)
+// 111m 222m 333m 444p 5s
+// Sets: 4. Single 5s.
+// No Pair. 4 Sets.
+// Shanten 0.
+runTest("Tanki Wait", "111m222m333m444p5s", [], true);
+
+// 10. Chiitoitsu Tanki (Seven Pairs Wait)
+// 11 22 33 44 55 66 m 1p 2p
+// 6 Pairs. 1p 2p.
+// Discard 2p -> Wait 1p (Single).
+// Shanten of 6 pairs = 0.
+runTest("Chiitoitsu Tenpai", "11m22m33m44m55m66m1p2p", [], true);
