@@ -341,5 +341,9 @@ export const evaluateYaku = (
   });
   if (uraDoraCount > 0) yakuList.push({ name: '裏ドラ (Ura Dora)', han: uraDoraCount });
 
+  // --- Red Dora (Akadora) ---
+  const redDoraCount = allTiles.filter(t => t.isRed).length;
+  if (redDoraCount > 0) yakuList.push({ name: '赤ドラ (Red Dora)', han: redDoraCount });
+
   return yakuList;
 };

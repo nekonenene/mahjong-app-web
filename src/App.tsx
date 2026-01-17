@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import type { Tile as TileType, GameState, Player, GameMode, Meld } from './types/mahjong';
-import { createWall, shuffleWall, sortHand, checkWin, canPon, canChi, canKan, canRon, getChiCombinations, canRiichi, checkTenpai, getWaitingTiles, getWinningStructure, getAnkanCandidates, getKakanCandidates, calculateShanten } from './logic/engine';
+import { createWall, shuffleWall, sortHand, checkWin, canPon, canChi, canKan, canRon, getChiCombinations, canRiichi, checkTenpai, getWaitingTiles, getWinningStructure, getAnkanCandidates, getKakanCandidates, calculateShanten, isDoraTile } from './logic/engine';
 import { evaluateYaku } from './logic/yaku';
 import { calculateScore, calculateFu } from './logic/scoring';
 import { getDiscardTile } from './logic/ai';
@@ -1100,7 +1100,7 @@ const App: React.FC = () => {
                 position: 'relative', width: 34, height: 46
               }}>
                 <div style={{ transform: 'scale(0.65)', transformOrigin: 'top left' }}>
-                  <Tile tile={t} />
+                  <Tile tile={t} isDora={isDoraTile(t, gameState.doraIndicators)} />
                 </div>
                 {gameState.players[0].riichiDiscardIndex === i && (
                   <style>{`
@@ -1127,7 +1127,7 @@ const App: React.FC = () => {
             {gameState.players[1].discards.map((t) => (
               <div key={t.id} style={{ position: 'relative', width: 34, height: 46 }}>
                 <div style={{ transform: 'scale(0.65)', transformOrigin: 'top left' }}>
-                  <Tile tile={t} />
+                  <Tile tile={t} isDora={isDoraTile(t, gameState.doraIndicators)} />
                 </div>
                 {gameState.lastDiscardedTile?.id === t.id && gameState.turnState === 'interrupt_check' && (
                   <div style={{ position: 'absolute', inset: -5, border: '3px solid #ff5252', borderRadius: 4, zIndex: 10 }} />
@@ -1145,7 +1145,7 @@ const App: React.FC = () => {
             {gameState.players[2].discards.map((t) => (
               <div key={t.id} style={{ position: 'relative', width: 34, height: 46 }}>
                 <div style={{ transform: 'scale(0.65)', transformOrigin: 'top left' }}>
-                  <Tile tile={t} />
+                  <Tile tile={t} isDora={isDoraTile(t, gameState.doraIndicators)} />
                 </div>
                 {gameState.lastDiscardedTile?.id === t.id && gameState.turnState === 'interrupt_check' && (
                   <div style={{ position: 'absolute', inset: -5, border: '3px solid #ff5252', borderRadius: 4, zIndex: 10 }} />
@@ -1167,7 +1167,7 @@ const App: React.FC = () => {
             {gameState.players[3].discards.map((t) => (
               <div key={t.id} style={{ position: 'relative', width: 34, height: 46 }}>
                 <div style={{ transform: 'scale(0.65)', transformOrigin: 'top left' }}>
-                  <Tile tile={t} />
+                  <Tile tile={t} isDora={isDoraTile(t, gameState.doraIndicators)} />
                 </div>
                 {gameState.lastDiscardedTile?.id === t.id && gameState.turnState === 'interrupt_check' && (
                   <div style={{ position: 'absolute', inset: -5, border: '3px solid #ff5252', borderRadius: 4, zIndex: 10 }} />
@@ -1207,6 +1207,7 @@ const App: React.FC = () => {
                 <Tile
                   tile={tile}
                   onClick={() => handlePlayerDiscard(tile.id)}
+                  isDora={isDoraTile(tile, gameState.doraIndicators)}
                 />
               </div>
             )
@@ -1273,7 +1274,7 @@ const App: React.FC = () => {
             <div style={{ position: 'absolute', right: -20, bottom: 0, display: 'flex', gap: 10, transform: 'translateX(100%)' }}>
               {gameState.players[0].melds.map((meld, i) => (
                 <div key={i} style={{ display: 'flex', gap: 2, background: 'rgba(0,0,0,0.3)', padding: 5, borderRadius: 4 }}>
-                  {meld.tiles.map(t => <div key={t.id} style={{ transform: 'scale(0.8)', transformOrigin: 'bottom' }}><Tile tile={t} /></div>)}
+                  {meld.tiles.map(t => <div key={t.id} style={{ transform: 'scale(0.8)', transformOrigin: 'bottom' }}><Tile tile={t} isDora={isDoraTile(t, gameState.doraIndicators)} /></div>)}
                 </div>
               ))}
             </div>
@@ -1390,7 +1391,7 @@ const App: React.FC = () => {
                     <div style={{ display: 'flex', gap: 2 }}>
                       {gameState.winningHand
                         ?.filter(t => !gameState.winningTile || t.id !== gameState.winningTile.id)
-                        .map((t, i) => <Tile key={`${t.id}-${i}`} tile={t} />)
+                        .map((t, i) => <Tile key={`${t.id}-${i}`} tile={t} isDora={isDoraTile(t, gameState.doraIndicators)} />)
                       }
                     </div>
 
@@ -1399,7 +1400,7 @@ const App: React.FC = () => {
                       <div style={{ margin: '0 10px', transform: 'scale(1.2)', zIndex: 10, filter: 'drop-shadow(0 0 8px #ffd700)' }}>
                         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
                           <span style={{ fontSize: '0.8rem', color: '#ffd700', marginBottom: 5, fontWeight: 'bold' }}>WIN</span>
-                          <Tile tile={gameState.winningTile} />
+                          <Tile tile={gameState.winningTile} isDora={isDoraTile(gameState.winningTile, gameState.doraIndicators)} />
                         </div>
                       </div>
                     )}
@@ -1411,7 +1412,7 @@ const App: React.FC = () => {
                           <div key={i} style={{ display: 'flex', gap: 2, background: 'rgba(0,0,0,0.3)', padding: 5, borderRadius: 4 }}>
                             {meld.tiles.map((t, j) => (
                               <div key={`${t.id}-${j}`} style={{ transform: 'scale(0.9)', transformOrigin: 'bottom' }}>
-                                <Tile tile={t} />
+                                <Tile tile={t} isDora={isDoraTile(t, gameState.doraIndicators)} />
                               </div>
                             ))}
                           </div>

@@ -17,7 +17,8 @@ export const createWall = (): Tile[] => {
         wall.push({
           id: `tile-${idCounter++}`,
           suit,
-          value: i
+          value: i,
+          isRed: (i === 5 && j === 0 && suit !== 'wind' && suit !== 'dragon')
         });
       }
     }
@@ -768,4 +769,21 @@ export const getKakanCandidates = (hand: Tile[], melds: Meld[]): Tile[] => {
     }
   });
   return candidates;
+};
+
+export const isDoraTile = (tile: Tile, indicators: Tile[]): boolean => {
+  return indicators.some(ind => {
+    let targetSuit = ind.suit;
+    let targetValue = ind.value + 1;
+
+    if (ind.suit === 'dragon') {
+      if (ind.value === 3) targetValue = 1;
+    } else if (ind.suit === 'wind') {
+      if (ind.value === 4) targetValue = 1;
+    } else {
+      if (ind.value === 9) targetValue = 1;
+    }
+
+    return tile.suit === targetSuit && tile.value === targetValue;
+  });
 };

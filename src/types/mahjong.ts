@@ -5,6 +5,7 @@ export interface Tile {
   id: string; // Unique ID for React keys
   suit: Suit;
   value: number; // 1-9 for numbered, 1-4 for wind (ESWN), 1-3 for dragon (WGR)
+  isRed?: boolean;
 }
 
 export interface Meld {
