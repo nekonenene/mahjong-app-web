@@ -15,6 +15,7 @@ const App: React.FC = () => {
   const [gameState, setGameState] = useState<GameState | null>(null);
   const [chiCandidates, setChiCandidates] = useState<TileType[][] | null>(null);
   const [kanCandidates, setKanCandidates] = useState<TileType[] | null>(null);
+  const [callNotification, setCallNotification] = useState<{ playerIndex: number, type: string } | null>(null);
   const [isMuted, setIsMuted] = useState(false);
 
   // AI Interrupt Resolver
@@ -273,6 +274,32 @@ const App: React.FC = () => {
     }
 
   }, [gameState?.currentPlayerIndex, gameState?.gameStatus, gameState?.turnState, gameState?.players]);
+
+  // Call Notification Effect
+  // Call Notification Effect
+  useEffect(() => {
+    // Clear notification when turn changes (currentPlayerIndex changes or turnCount increases)
+    setCallNotification(null);
+  }, [gameState?.currentPlayerIndex, gameState?.turnCount]);
+
+  useEffect(() => {
+    if (gameState?.lastActionType === 'call') {
+      const actor = gameState.players[gameState.currentPlayerIndex];
+      const lastMeld = actor.melds[actor.melds.length - 1];
+      if (lastMeld) {
+        setCallNotification({
+          playerIndex: gameState.currentPlayerIndex,
+          type: lastMeld.type.toUpperCase()
+        });
+
+        // Hide after delay
+        const timer = setTimeout(() => {
+          setCallNotification(null);
+        }, 3000);
+        return () => clearTimeout(timer);
+      }
+    }
+  }, [gameState?.lastActionType, gameState?.turnCount]);
 
   // AI Turn Handling
   useEffect(() => {
@@ -1648,39 +1675,143 @@ const App: React.FC = () => {
           </AnimatePresence>
         </div>
 
+        {/* Call Notifications */}
+        <AnimatePresence>
+          {callNotification && (
+            <motion.div
+              initial={{ opacity: 0, scale: 0.5 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 1.5 }}
+              style={{
+                position: 'absolute',
+                top: callNotification.playerIndex === 0 ? 'auto' : (callNotification.playerIndex === 2 ? '25%' : '50%'),
+                bottom: callNotification.playerIndex === 0 ? '30%' : 'auto',
+                left: callNotification.playerIndex === 3 ? '25%' : '50%',
+                right: callNotification.playerIndex === 1 ? '25%' : 'auto',
+                transform: 'translate(-50%, -50%)',
+                zIndex: 200,
+                pointerEvents: 'none'
+              }}
+            >
+              <div style={{
+                background: 'rgba(233, 30, 99, 0.9)',
+                color: 'white',
+                padding: '10px 30px',
+                borderRadius: 50,
+                fontSize: '2rem',
+                fontWeight: '900',
+                border: '3px solid #fff',
+                boxShadow: '0 0 20px rgba(233, 30, 99, 0.5)',
+                textShadow: '0 2px 0 rgba(0,0,0,0.2)'
+              }}>
+                {callNotification.type}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
         {/* Other players hands (Simple representation) */}
-        <div style={{ position: 'absolute', right: 20, top: '50%', transform: 'translateY(-50%)', display: 'flex', flexDirection: 'column-reverse' }}>
-          {gameState.players[1].hand.map((t, i) => (
-            gameState.isDebugMode ? (
-              <div key={t.id} style={{ transform: 'scale(0.5)', transformOrigin: 'center right', marginBottom: -24, width: 34, height: 46 }}>
-                <Tile tile={t} />
-              </div>
-            ) : (
-              <div key={i} style={{ width: 24, height: 16, background: '#133520', border: '1px solid #081d11', borderRadius: 2 }} />
-            )
-          ))}
+        <div style={{ position: 'absolute', right: 20, top: '50%', transform: 'translateY(-50%)', display: 'flex', flexDirection: 'column-reverse', alignItems: 'flex-end' }}>
+          <div style={{ display: 'flex', flexDirection: 'column-reverse' }}>
+            {gameState.players[1].hand.map((t, i) => (
+              gameState.isDebugMode ? (
+                <div key={t.id} style={{ transform: 'scale(0.5)', transformOrigin: 'center right', marginBottom: -24, width: 34, height: 46 }}>
+                  <Tile tile={t} />
+                </div>
+              ) : (
+                <div key={i} style={{ width: 24, height: 16, background: '#133520', border: '1px solid #081d11', borderRadius: 2 }} />
+              )
+            ))}
+          </div>
+          {/* CPU 1 Melds (Right - Stack Vertically) */}
+          {gameState.players[1].melds.length > 0 && (
+            <div style={{
+              position: 'absolute',
+              right: 40,
+              top: '15%',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 10,
+            }}>
+              {gameState.players[1].melds.map((meld, i) => (
+                <div key={i} style={{ display: 'flex', flexDirection: 'column', gap: 0, background: 'rgba(0,0,0,0.3)', padding: 4, borderRadius: 4 }}>
+                  {meld.tiles.map((t, j) => (
+                    <div key={`${t.id}-${j}`} style={{ transform: 'rotate(-90deg) scale(0.6)', margin: '-18px 0' }}>
+                      <Tile tile={t} isDora={isDoraTile(t, gameState.doraIndicators)} />
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </div>
+          )}
         </div>
-        <div style={{ position: 'absolute', top: 20, left: '50%', transform: 'translateX(-50%)', display: 'flex', flexDirection: 'row-reverse' }}>
-          {gameState.players[2].hand.map((t, i) => (
-            gameState.isDebugMode ? (
-              <div key={t.id} style={{ transform: 'scale(0.5)', transformOrigin: 'top center', marginRight: -17, width: 34, height: 46 }}>
-                <Tile tile={t} />
-              </div>
-            ) : (
-              <div key={i} style={{ width: 16, height: 24, background: '#133520', border: '1px solid #081d11', borderRadius: 2 }} />
-            )
-          ))}
+        <div style={{ position: 'absolute', top: 20, left: '50%', transform: 'translateX(-50%)', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+          <div style={{ display: 'flex', flexDirection: 'row-reverse' }}>
+            {gameState.players[2].hand.map((t, i) => (
+              gameState.isDebugMode ? (
+                <div key={t.id} style={{ transform: 'scale(0.5)', transformOrigin: 'top center', marginRight: -17, width: 34, height: 46 }}>
+                  <Tile tile={t} />
+                </div>
+              ) : (
+                <div key={i} style={{ width: 16, height: 24, background: '#133520', border: '1px solid #081d11', borderRadius: 2 }} />
+              )
+            ))}
+          </div>
+          {/* CPU 2 Melds (Top - Stack Horizontally) */}
+          {gameState.players[2].melds.length > 0 && (
+            <div style={{
+              position: 'absolute',
+              top: 40,
+              left: '20%',
+              display: 'flex',
+              flexDirection: 'row',
+              gap: 10
+            }}>
+              {gameState.players[2].melds.map((meld, i) => (
+                <div key={i} style={{ display: 'flex', flexDirection: 'row', gap: 0, background: 'rgba(0,0,0,0.3)', padding: 4, borderRadius: 4 }}>
+                  {meld.tiles.map((t, j) => (
+                    <div key={`${t.id}-${j}`} style={{ transform: 'rotate(180deg) scale(0.6)', margin: '0 -7px' }}>
+                      <Tile tile={t} isDora={isDoraTile(t, gameState.doraIndicators)} />
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </div>
+          )}
         </div>
-        <div style={{ position: 'absolute', left: 20, top: '50%', transform: 'translateY(-50%)', display: 'flex', flexDirection: 'column' }}>
-          {gameState.players[3].hand.map((t, i) => (
-            gameState.isDebugMode ? (
-              <div key={t.id} style={{ transform: 'scale(0.5)', transformOrigin: 'center left', marginBottom: -24, width: 34, height: 46 }}>
-                <Tile tile={t} />
-              </div>
-            ) : (
-              <div key={i} style={{ width: 24, height: 16, background: '#133520', border: '1px solid #081d11', borderRadius: 2 }} />
-            )
-          ))}
+        <div style={{ position: 'absolute', left: 20, top: '50%', transform: 'translateY(-50%)', display: 'flex', flexDirection: 'column', alignItems: 'flex-start' }}>
+          <div style={{ display: 'flex', flexDirection: 'column' }}>
+            {gameState.players[3].hand.map((t, i) => (
+              gameState.isDebugMode ? (
+                <div key={t.id} style={{ transform: 'scale(0.5)', transformOrigin: 'center left', marginBottom: -24, width: 34, height: 46 }}>
+                  <Tile tile={t} />
+                </div>
+              ) : (
+                <div key={i} style={{ width: 24, height: 16, background: '#133520', border: '1px solid #081d11', borderRadius: 2 }} />
+              )
+            ))}
+          </div>
+          {/* CPU 3 Melds (Left - Stack Vertically) */}
+          {gameState.players[3].melds.length > 0 && (
+            <div style={{
+              position: 'absolute',
+              left: 40,
+              top: '15%', // Align top to grow down
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 10
+            }}>
+              {gameState.players[3].melds.map((meld, i) => (
+                <div key={i} style={{ display: 'flex', flexDirection: 'column', gap: 0, background: 'rgba(0,0,0,0.3)', padding: 4, borderRadius: 4 }}>
+                  {meld.tiles.map((t, j) => (
+                    <div key={`${t.id}-${j}`} style={{ transform: 'rotate(90deg) scale(0.6)', margin: '-18px 0' }}>
+                      <Tile tile={t} isDora={isDoraTile(t, gameState.doraIndicators)} />
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </div>
+          )}
         </div>
         {/* Result Overlay */}
         {gameState.gameStatus === 'ended' && (
