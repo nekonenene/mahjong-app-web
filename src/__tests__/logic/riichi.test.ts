@@ -1,4 +1,3 @@
-
 import { canRiichi } from '../../logic/engine';
 import type { Tile, Meld } from '../../types/mahjong';
 

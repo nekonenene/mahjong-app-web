@@ -1,4 +1,3 @@
-
 import { checkTenpai, sortHand } from '../../logic/engine';
 import type { Tile } from '../../types/mahjong';
 

@@ -1,4 +1,3 @@
-
 import { evaluateYaku } from '../../logic/yaku';
 import { getWinningStructure } from '../../logic/engine';
 import type { Tile, Meld } from '../../types/mahjong';

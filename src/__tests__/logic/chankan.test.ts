@@ -1,4 +1,3 @@
-
 import { evaluateYaku } from '../../logic/yaku';
 import type { Tile, HandStructure } from '../../types/mahjong';
 

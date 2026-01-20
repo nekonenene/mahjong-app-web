@@ -1,4 +1,3 @@
-
 import { advanceRound } from '../../logic/gameLoop';
 import type { GameState, Player } from '../../types/mahjong';
 

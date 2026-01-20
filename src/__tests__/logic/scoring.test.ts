@@ -1,4 +1,3 @@
-
 import { calculateScore } from '../../logic/scoring';
 
 describe('点数計算ロジック (Scoring Logic) - 本場対応', () => {

@@ -1,4 +1,3 @@
-
 import { calculateFu } from '../../logic/scoring';
 import type { HandStructure, Tile } from '../../types/mahjong';
 

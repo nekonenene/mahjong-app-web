@@ -1,4 +1,3 @@
-
 describe('厳密なカン・王牌ロジック (Strict Kan Logic) シミュレーション', () => {
 
   test('王牌（Dead Wall）が14牌残ることを確認', () => {

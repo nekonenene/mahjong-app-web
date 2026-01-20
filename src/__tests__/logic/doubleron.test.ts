@@ -1,4 +1,3 @@
-
 import { calculateScore } from '../../logic/scoring';
 
 describe('ダブロン (Double Ron) ロジックテスト', () => {
