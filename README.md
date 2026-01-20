@@ -1,73 +1,126 @@
-# React + TypeScript + Vite
+# 麻雀アプリケーション
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+React + TypeScript + Vite で構築された四人麻雀ゲームアプリケーションです。
 
-Currently, two official plugins are available:
+## 概要
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) (or [oxc](https://oxc.rs) when used in [rolldown-vite](https://vite.dev/guide/rolldown)) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+本アプリケーションは、日本麻雀のルールに準拠した対戦型ゲームです。プレイヤー（人間）1名とAI 3名で対戦します。
 
-## React Compiler
+### 主な機能
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+- **麻雀ルールの実装**
+  - リーチ、ポン、チー、カン（明槓・暗槓・加槓）
+  - 役判定（平和、タンヤオ、役牌、一発、嶺上開花、槍槓など）
+  - 厳密な符計算（待ち形状による符の加算）
+  - ドラ・赤ドラ・裏ドラ
+  - フリテン判定（同巡フリテン、リーチ後フリテン、捨て牌フリテン）
+  - ダブロン（複数人同時和了）対応
 
-## Expanding the ESLint configuration
+- **ゲーム進行**
+  - 東風戦・東南戦対応
+  - 本場・供託の処理
+  - トビ（破産）判定
+  - 流局処理
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+- **AI対戦**
+  - 3名のAIプレイヤー
+  - シャンテン数ベースの打牌判断
+  - 鳴き判定（ポン・チー・カン・ロン）
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
+- **UI/UX**
+  - アニメーション効果（framer-motion）
+  - 牌の視覚的表現（ドラ表示、赤ドラマーク）
+  - サウンドエフェクト
 
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
+## 技術スタック
 
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+- **フロントエンド**: React 19.2
+- **言語**: TypeScript 5.9
+- **ビルドツール**: Vite 7.2
+- **アニメーション**: framer-motion 12.26
+- **アイコン**: lucide-react 0.562
+- **テスト**: Jest 30.2 + ts-jest 29.4
+
+## 開発環境のセットアップ
+
+### 必要な環境
+
+- Node.js (推奨: v18以上)
+
+### インストール手順
+
+1. **リポジトリのクローン**
+   ```bash
+   git clone <repository-url>
+   cd mahjong-app
+   ```
+
+2. **依存関係のインストール**
+   ```bash
+   npm install
+   ```
+
+3. **開発サーバーの起動**
+   ```bash
+   npm run dev
+   ```
+   ブラウザで `http://localhost:5173` にアクセスしてください。
+
+### 利用可能なスクリプト
+
+- `npm run dev` - 開発サーバーを起動（ホットリロード有効）
+- `npm run build` - 本番用ビルドを作成
+- `npm run preview` - ビルド結果をプレビュー
+- `npm run lint` - ESLintでコードをチェック
+- `npm test` - Jestでテストを実行
+
+## プロジェクト構造
+
+```
+mahjong-app/
+├── src/
+│   ├── main.tsx              # エントリーポイント
+│   ├── App.tsx               # メインアプリケーション
+│   ├── types/
+│   │   └── mahjong.ts        # 型定義（Tile, Player, GameState等）
+│   ├── logic/
+│   │   ├── engine.ts         # ゲームエンジン（配牌、面子判定、勝利判定）
+│   │   ├── yaku.ts           # 役判定ロジック
+│   │   ├── scoring.ts        # 点数計算（符・翻・点数）
+│   │   ├── ai.ts             # AI思考ロジック
+│   │   ├── gameLoop.ts       # ラウンド進行管理
+│   │   └── audio.ts          # 音声再生
+│   ├── components/
+│   │   ├── Tile.tsx          # 牌コンポーネント
+│   │   └── TitleScreen.tsx   # タイトル画面
+│   └── __tests__/
+│       └── logic/            # ロジックのテストスイート
+├── public/                   # 静的アセット（画像、音声）
+├── jest.config.ts            # Jestの設定
+├── vite.config.ts            # Viteの設定
+└── tsconfig.json             # TypeScriptの設定
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+## テスト
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+本プロジェクトでは、ゲームロジックの健全性を保証するため、Jestによる包括的なテストスイートを用意しています。
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+### テストの実行
+
+```bash
+npm test
 ```
+
+### テスト対象
+
+- **符計算**: 嵌張、辺張、単騎、両面待ち、平和ツモ
+- **役判定**: 槍槓、嶺上開花、一発
+- **点数計算**: 本場加算、ダブロン時の点数配分
+- **ゲームロジック**: リーチ可否、フリテン判定、トビ判定、テンパイ判定
+- **優先順位**: 鳴きの優先順位（ロン > ポン > チー）
+
+全てのテストコードには日本語のコメントが付与されています。
+
+## 開発ガイドライン
+
+詳細な開発ガイドラインや実装済み機能、未実装機能については、[AGENTS.md](./AGENTS.md) を参照してください。
