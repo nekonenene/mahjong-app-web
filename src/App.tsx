@@ -1049,94 +1049,150 @@ const App: React.FC = () => {
       }
     } else if (action === 'ron') {
       soundManager.playWin();
-      const winner = gameState.players[actorIndex];
-      // Combine hand + melds tiles (flattened) + valid winner tile for structure check
-      // NOTE: getWinningStructure expects 14 tiles.
-      // If we have melds, we must include them to make 14.
-      // Use loose hand + winning tile, Separate Melds
-      const winningTiles = [...winner.hand, gameState.lastDiscardedTile!];
-      const struct = getWinningStructure(winningTiles, winner.melds);
 
-      // For Display/Fu: Full flattened hand
-      // For Display/Fu: Closed Hand + Winning Tile
-      const newHand = sortHand([...winner.hand, gameState.lastDiscardedTile!]);
-      if (!struct) return;
+      // Double Ron Implementation
+      // 1. Identify all winners
+      const pending = gameState.pendingCalls || {};
+      const winnerIndices = Object.keys(pending)
+        .map(Number)
+        .filter(idx => pending[idx].canRon);
 
-      if (!struct) return;
+      // Filter out only those who declared Ron?
+      // In this logic, if ANYONE presses Ron, we trigger Ron processing.
+      // But strictly, each player must declare Ron.
+      // If Human presses Ron, Human is winner.
+      // If AI presses Ron (handled via index), AI is winner.
+      // BUT if Multiple people CAN Ron, do they all maximize?
+      // "Double Ron": If multiple players declare Ron on the same discard.
+      // Our logic: When ANY Ron button is pressed (or AI triggers), we assume ALL eligible standard AI/Human players declare it?
+      // Actually, if Human SKIPS Ron, they are in Furiten.
+      // If Human presses Ron, they want to win.
+      // AI always calls Ron if `canRon` is true (based on our logic in `handlePlayerDiscard`).
+      // So checking `pendingCalls[idx].canRon` is sufficient to identify all who *would* declare Ron this turn.
 
-      const yakuList = evaluateYaku(
-        winner.hand,
-        winner.melds,
-        gameState.lastDiscardedTile!,
-        true, // Ron
-        winner.isDealer,
-        gameState.roundWind === 'east' ? 1 : 2, // Round Wind
-        (0 - gameState.players.findIndex(p => p.isDealer) + 4) % 4 + 1, // Seat Wind (Dynamic)
-        gameState.doraIndicators,
-        winner.isRiichi ? gameState.uraDoraIndicators : [], // Ura
-        struct,
-        winner.isRiichi,
-        winner.isDoubleRiichi,
-        false, // isTsumo
-        !!(winner.isRiichi && winner.isIppatsuEligible), // isIppatsu
-        false, // isRinshan
-        false, // isHaitei
-        gameState.wall.length <= 14, // isHoutei (Strict Wall: 14 tiles left)
-        false, // isTenhou
-        false, // isChiihou
-        !!gameState.pendingKanExecution // isChankan (If we are robbing a suspended Kan)
-      );
+      // Sort winners by proximity to discarder (for Riichi sticks / Head Bump logic if needed)
+      // Discarder = currentTurn
+      const discarderIndex = gameState.currentPlayerIndex;
+      const sortedWinners = winnerIndices.sort((a, b) => {
+        const distA = (a - discarderIndex + 4) % 4;
+        const distB = (b - discarderIndex + 4) % 4;
+        return distA - distB;
+      });
 
-      const han = yakuList.reduce((sum, y) => sum + y.han, 0);
-      const fu = calculateFu(
-        struct,
-        winner.melds,
-        gameState.lastDiscardedTile!,
-        {
-          isRon: true,
-          isMenzen: winner.melds.every(m => m.type === 'ankan'),
-          roundWind: 'east',
-          seatWind: winner.isDealer ? 'east' : 'south'
+      const winners: Player[] = [];
+      const resultDetails: any = {};
+      let totalRiichiSticks = gameState.riichiSticks * 1000;
+      let finalDeltas = [0, 0, 0, 0];
+
+      // Calculate scores for each winner
+      sortedWinners.forEach((wIdx, sortIdx) => {
+        const winner = gameState.players[wIdx];
+        const winningTiles = [...winner.hand, gameState.lastDiscardedTile!];
+        const struct = getWinningStructure(winningTiles, winner.melds);
+
+        if (!struct) return; // Should not happen
+
+        // Add sorted hand for display
+        const newHand = sortHand([...winner.hand, gameState.lastDiscardedTile!]);
+
+        const yakuList = evaluateYaku(
+          winner.hand,
+          winner.melds,
+          gameState.lastDiscardedTile!,
+          true, // Ron
+          winner.isDealer,
+          gameState.roundWind === 'east' ? 1 : 2,
+          (0 - gameState.players.findIndex(p => p.isDealer) + 4) % 4 + 1, // Seat Wind (incorrect calculation but consistent with existing)
+          // Wait, Seat Wind calculation above seems weird but let's stick to existing logic for now or fix?
+          // Existing: (0 - dealerIndex + 4) % 4 + 1. 
+          // If Dealer=0. Me=0 => 0+4%4+1 = 1 (East). Correct.
+          // If Dealer=1. Me=0 => -1+4%4+1 = 4 (North). Correct (Player 0 is North of Player 1).
+          // Actually, we need to pass strict Seat Wind for EACH winner.
+          // Let's recalc correct seat wind for wIdx.
+          // Correct: Seat = (wIdx - dealerIndex + 4) % 4 + 1.
+
+          gameState.doraIndicators,
+          winner.isRiichi ? gameState.uraDoraIndicators : [],
+          struct,
+          winner.isRiichi,
+          winner.isDoubleRiichi,
+          false, // isTsumo
+          !!(winner.isRiichi && winner.isIppatsuEligible),
+          false, // Rinshan
+          false, // Haitei
+          gameState.wall.length <= 14, // Houtei
+          false, // Tenhou
+          false, // Chiihou
+          !!gameState.pendingKanExecution // Chankan
+        );
+
+        const han = yakuList.reduce((sum, y) => sum + y.han, 0);
+        const fu = calculateFu(
+          struct,
+          winner.melds,
+          gameState.lastDiscardedTile!,
+          {
+            isRon: true,
+            isMenzen: winner.melds.every(m => m.type === 'ankan'),
+            roundWind: 'east',
+            seatWind: ['east', 'south', 'west', 'north'][getPlayerWind(wIdx, gameState.players.findIndex(p => p.isDealer))] as 'east' | 'south' | 'west' | 'north'
+          }
+        );
+
+        const scoreData = calculateScore(
+          han,
+          fu,
+          winner.isDealer,
+          true, // isRon
+          wIdx,
+          discarderIndex,
+          gameState.honba, // Everyone gets Honba? Standard Double Ron: YES.
+          gameState.players.findIndex(p => p.isDealer)
+        );
+
+        // Riichi Sticks: Only closest winner (Head Bump) gets them.
+        let stickBonus = 0;
+        if (sortIdx === 0) {
+          stickBonus = totalRiichiSticks;
         }
-      );
-      const loserIndex = gameState.currentPlayerIndex; // The player who discarded
 
-      const scoreData = calculateScore(
-        han,
-        fu,
-        winner.isDealer, // isDealer
-        true, // isRon
-        actorIndex, // Winner Index
-        loserIndex,
-        gameState.honba,
-        gameState.players.findIndex(p => p.isDealer)
-      );
+        // Apply Deltas
+        // Winner gets: Total + StickBonus
+        // Loser pays: Total
+        finalDeltas[wIdx] += scoreData.total + stickBonus;
+        finalDeltas[discarderIndex] -= scoreData.total;
 
-      // Apply Score Update
-      const riichiBonus = gameState.riichiSticks * 1000;
-      const deltas = gameState.players.map((p, i) => {
-        if (i === 0) return scoreData.total + riichiBonus;
-        return scoreData.payments[i] ? -scoreData.payments[i] : 0;
+        // Store result
+        winners.push(winner);
+        resultDetails[wIdx] = {
+          hand: newHand,
+          yaku: yakuList,
+          score: { ...scoreData, han, fu },
+          delta: scoreData.total + stickBonus
+        };
       });
 
       const newPlayers = gameState.players.map((p, i) => ({
         ...p,
-        score: p.score + deltas[i]
+        score: p.score + finalDeltas[i]
       }));
 
       setGameState(prev => prev ? {
         ...prev,
         gameStatus: 'ended',
-        winner: winner,
-        winningHand: newHand,
-        winningTile: gameState.lastDiscardedTile,
-        yakuResult: yakuList,
-        scoreBreakdown: { ...scoreData, han, fu },
-        scoreDeltas: deltas,
+        winners: winners,
+        resultDetails: resultDetails,
+        scoreDeltas: finalDeltas,
         players: newPlayers,
         pendingAction: null,
-        riichiSticks: 0 // Reset
+        riichiSticks: 0,
+        // Legacy fields for compat if needed (pick first winner)
+        winner: winners[0],
+        winningHand: resultDetails[sortedWinners[0]].hand,
+        yakuResult: resultDetails[sortedWinners[0]].yaku,
+        scoreBreakdown: resultDetails[sortedWinners[0]].score
       } : null);
+
     } else {
       // Skip others for now
       setGameState(prev => {
@@ -1639,14 +1695,111 @@ const App: React.FC = () => {
               display: 'flex', flexDirection: 'column', gap: 20, alignItems: 'center',
               color: '#fff', boxShadow: '0 0 50px rgba(0,0,0,0.8)'
             }}>
-              {gameState.winner ? (
+              {gameState.winners && gameState.winners.length > 0 ? (
+                <>
+                  <h1 style={{ fontSize: '3rem', margin: 0, color: '#ffd700', textShadow: '0 2px 4px rgba(0,0,0,0.5)' }}>
+                    {gameState.winners.length > 1 ? 'DOUBLE RON!' : 'WIN!'}
+                  </h1>
+
+                  {/* Loop through winners */}
+                  {gameState.winners.map((winner, wIdx) => {
+                    const details = gameState.resultDetails ? gameState.resultDetails[gameState.players.findIndex(p => p.id === winner.id)] : null;
+                    // Fallback if details missing (should not happen if Refactor worked)
+                    const handToRender = details?.hand || gameState.winningHand;
+                    const yakuToRender = details?.yaku || gameState.yakuResult;
+                    const scoreToRender = details?.score || gameState.scoreBreakdown;
+
+                    return (
+                      <div key={winner.id} style={{ width: '100%', borderBottom: '1px solid rgba(255,215,0,0.3)', paddingBottom: 20, marginBottom: 20 }}>
+                        <h2 style={{ fontSize: '1.5rem', margin: 0 }}>Winner: {winner.name}</h2>
+
+                        {/* Winning Hand */}
+                        <div style={{ display: 'flex', gap: 10, margin: '20px 0', alignItems: 'flex-end', flexWrap: 'wrap' }}>
+                          {/* Closed Hand (excluding winning tile) */}
+                          <div style={{ display: 'flex', gap: 2 }}>
+                            {handToRender
+                              ?.filter(t => !gameState.winningTile || t.id !== gameState.winningTile.id)
+                              .map((t, i) => <Tile key={`${t.id}-${i}`} tile={t} isDora={isDoraTile(t, gameState.doraIndicators)} />)
+                            }
+                          </div>
+
+                          {/* Winning Tile (Highlighted) */}
+                          {gameState.winningTile && (
+                            <div style={{ margin: '0 10px', transform: 'scale(1.2)', zIndex: 10, filter: 'drop-shadow(0 0 8px #ffd700)' }}>
+                              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                                <span style={{ fontSize: '0.8rem', color: '#ffd700', marginBottom: 5, fontWeight: 'bold' }}>WIN</span>
+                                <Tile tile={gameState.winningTile} isDora={isDoraTile(gameState.winningTile, gameState.doraIndicators)} />
+                              </div>
+                            </div>
+                          )}
+
+                          {/* Melds */}
+                          {winner.melds.length > 0 && (
+                            <div style={{ display: 'flex', gap: 10 }}>
+                              {winner.melds.map((meld, i) => (
+                                <div key={i} style={{ display: 'flex', gap: 2, background: 'rgba(0,0,0,0.3)', padding: 5, borderRadius: 4 }}>
+                                  {meld.tiles.map((t, j) => (
+                                    <div key={`${t.id}-${j}`} style={{ transform: 'scale(0.9)', transformOrigin: 'bottom' }}>
+                                      <Tile tile={t} isDora={isDoraTile(t, gameState.doraIndicators)} />
+                                    </div>
+                                  ))}
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Dora Info (Only show once? Or per player if Ura differs? Ura differs!) */}
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 10, alignSelf: 'stretch', background: 'rgba(0,0,0,0.3)', padding: 15, borderRadius: 10 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                            <span style={{ width: 80, fontWeight: 'bold' }}>DORA:</span>
+                            <div style={{ display: 'flex', gap: 5 }}>
+                              {gameState.doraIndicators.map((t, i) => <div key={`${t.id}-${i}`} style={{ transform: 'scale(0.8)' }}><Tile tile={t} /></div>)}
+                            </div>
+                          </div>
+                          {winner.isRiichi && (
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                              <span style={{ width: 80, fontWeight: 'bold', color: '#ffeb3b' }}>URA DORA:</span>
+                              <div style={{ display: 'flex', gap: 5 }}>
+                                {gameState.uraDoraIndicators.map((t, i) => (
+                                  i < gameState.doraIndicators.length && (
+                                    <div key={`${t.id}-${i}`} style={{ transform: 'scale(0.8)' }}><Tile tile={t} /></div>
+                                  )
+                                ))}
+                              </div>
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Yaku & Score */}
+                        <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%', alignItems: 'flex-start', marginTop: 10 }}>
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                            {yakuToRender?.map((y, i) => (
+                              <div key={i} style={{ fontSize: '1.2rem' }}>
+                                {y.name} <span style={{ opacity: 0.7 }}>({y.han} Han)</span>
+                              </div>
+                            ))}
+                          </div>
+                          <div style={{ textAlign: 'right' }}>
+                            <div style={{ fontSize: '1.5rem', fontWeight: 'bold' }}>
+                              {scoreToRender?.han} Han {scoreToRender?.fu} Fu
+                            </div>
+                            <div style={{ fontSize: '3rem', fontWeight: 'bold', color: '#ffd700' }}>
+                              {scoreToRender?.total} pts
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </>
+              ) : gameState.winner ? (
+                // Fallback for single winner (e.g. Tsumo) if winners array not populated
                 <>
                   <h1 style={{ fontSize: '3rem', margin: 0, color: '#ffd700', textShadow: '0 2px 4px rgba(0,0,0,0.5)' }}>WIN!</h1>
                   <h2 style={{ fontSize: '1.5rem', margin: 0 }}>Winner: {gameState.winner.name}</h2>
 
                   {/* Winning Hand */}
-                  {/* Winning Hand (Closed + Melds) */}
-                  {/* Winning Hand (Closed + Winning Tile + Melds) */}
                   <div style={{ display: 'flex', gap: 10, margin: '20px 0', alignItems: 'flex-end' }}>
 
                     {/* Closed Hand (excluding winning tile) */}

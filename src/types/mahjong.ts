@@ -68,11 +68,20 @@ export interface GameState {
   turnCount: number;
   lastDiscardedTile: Tile | null;
   gameStatus: 'playing' | 'ended' | 'game_over';
-  winner: Player | null;
-  winningHand: Tile[] | null;
+  winner: Player | null; // Deprecated, use winners[0] if needed
+  winners?: Player[];
+  resultDetails?: {
+    [playerIndex: number]: {
+      hand: Tile[];
+      yaku: YakuResult[];
+      score: ScoreBreakdown;
+      delta: number;
+    }
+  };
+  winningHand: Tile[] | null; // Deprecated
   winningTile: Tile | null;
-  yakuResult: YakuResult[] | null;
-  scoreBreakdown: ScoreBreakdown | null;
+  yakuResult: YakuResult[] | null; // Deprecated
+  scoreBreakdown: ScoreBreakdown | null; // Deprecated
   scoreDeltas: number[] | null;
   gameMode: GameMode;
   currentRound: number;
