@@ -17,6 +17,58 @@ const App: React.FC = () => {
   const [kanCandidates, setKanCandidates] = useState<TileType[] | null>(null);
   const [isMuted, setIsMuted] = useState(false);
 
+  // AI Interrupt Resolver
+  useEffect(() => {
+    if (gameState?.turnState === 'interrupt_check') {
+      const calls = gameState.pendingCalls || {};
+      // If human has no action (or we are just waiting), AND there are AI calls?
+      // Wait, if Human has action, we WAIT.
+      // If Human has NO action, we execute AI.
+      // My handlePlayerDiscard sets 'interrupt_check' even if no Human action if AI has action.
+
+      const humanAction = calls[0];
+      const hasAIAction = Object.keys(calls).some(k => k !== '0');
+
+      if (!humanAction && hasAIAction) {
+        // Delay slightly for realism?
+        const timer = setTimeout(() => {
+          // Determine best AI action
+          let bestAI: { action: 'ron' | 'pon' | 'kan' | 'chi', idx: number } | null = null;
+          const rons = Object.values(calls).filter(c => c.canRon && c.actorIndex !== 0);
+          if (rons.length > 0) {
+            bestAI = { action: 'ron', idx: rons[0].actorIndex };
+          } else {
+            const pons = Object.values(calls).filter(c => (c.canPon || c.canKan) && c.actorIndex !== 0);
+            if (pons.length > 0) {
+              bestAI = { action: pons[0].canKan ? 'kan' : 'pon', idx: pons[0].actorIndex };
+            } else {
+              const chis = Object.values(calls).filter(c => c.canChi && c.actorIndex !== 0);
+              if (chis.length > 0) bestAI = { action: 'chi', idx: chis[0].actorIndex };
+            }
+          }
+
+          if (bestAI) {
+            // We need to call handleNaki.
+            // BUT handleNaki depends on closure state?
+            // handleNaki is defined inside App component scope.
+            // This useEffect is inside App component scope.
+            // So we can call it.
+            // HOWEVER, handleNaki uses 'gameState' from closure.
+            // 'gameState' in dependency array? Yes.
+            handleNaki(bestAI.action, undefined, bestAI.idx);
+          } else {
+            // Should not happen if hasAIAction check passed, but safe fallback
+            setGameState(prev => prev ? advanceTurn({ ...prev, turnState: 'drawing' }) : null);
+          }
+        }, 500);
+        return () => clearTimeout(timer);
+      } else if (!humanAction && !hasAIAction) {
+        // Should have advanced already, but just in case
+        setGameState(prev => prev ? advanceTurn({ ...prev, turnState: 'drawing' }) : null);
+      }
+    }
+  }, [gameState?.turnState, gameState?.pendingCalls]); // Re-run when turnState changes
+
   // Initial load - show menu
   useEffect(() => {
     // No auto init
@@ -458,33 +510,61 @@ const App: React.FC = () => {
     newPlayers[0] = currentPlayer;
 
     // Check for interrupts (Naki/Ron)
+    // Check for interrupts (Naki/Ron) for ALL players
+    const pendingCalls: { [key: number]: any } = {};
+    let hasAction = false;
+
+    newPlayers.forEach((p, idx) => {
+      if (idx === currentPlayer.id as any) return; // Skip self (logic below handles index correctly)
+      // Actually 'currentPlayer.id' is string 'player1'. Index is what we need.
+      // We are inside App, so we know index checks.
+      if (idx === gameState.currentPlayerIndex) return;
+
+      const relativeSeat = (idx - gameState.currentPlayerIndex + 4) % 4; // 1=Right, 2=Opp, 3=Left
+      // Chi only from Left (relativeSeat === 3)
+      const isChiTarget = relativeSeat === 3;
+
+      const pCanRon = canRon(p.hand, tileToDiscard, p.melds, p.discards, p.isTemporaryFuriten, p.isRiichiFuriten);
+      const pCanPon = canPon(p.hand, tileToDiscard);
+      const pCanKan = canKan(p.hand, tileToDiscard);
+      const pCanChi = isChiTarget && canChi(p.hand, tileToDiscard);
+
+      if (pCanRon || pCanPon || pCanKan || pCanChi) {
+        pendingCalls[idx] = {
+          canRon: pCanRon,
+          canPon: pCanPon,
+          canKan: pCanKan,
+          canChi: pCanChi,
+          actorIndex: idx
+        };
+        hasAction = true;
+      }
+    });
+
     const nextState = {
       ...gameState,
       players: newPlayers,
       riichiSticks: newRiichiSticks,
       lastDiscardedTile: tileToDiscard,
-      isRinshanReplacement: false, // Reset Rinshan flag
+      isRinshanReplacement: false,
       lastActionType: 'discard' as const,
-      turnState: 'interrupt_check' as const
+      pendingCalls,
+      pendingAction: pendingCalls[0] || null, // UI uses this for Human
+      turnState: hasAction ? 'interrupt_check' as const : 'drawing' as const
     };
 
-    // In a real game, we'd check all other players.
-    // For now, let's just check if the HUMAN player can Ron/Pon/Kan off a CPU discard.
-    // Or if CPU can Ron off Human discard (simplified).
-
-    // Logic:
-    // 1. If Human discarded check if CPU can Win (Ron).
-    // 2. If CPU discarded check if Human can Win/Pon/Chi.
-
-    // Since this is handlePlayerDiscard, Human just discarded.
-    // Check CPUs for Ron (not implementing AI Pon/Chi yet to keep it simple)
-
-    // For now, proceed to draw (interrupts from AI not implemented yet)
-
-    setGameState(advanceTurn({
-      ...nextState,
-      turnState: 'drawing'
-    }));
+    if (hasAction) {
+      setGameState(nextState);
+      // If Human has NO action, but AI does, resolution is handled by useEffect
+      if (!pendingCalls[0]) {
+        // No-op here, useEffect will catch it
+      }
+    } else {
+      setGameState(advanceTurn({
+        ...nextState,
+        turnState: 'drawing'
+      }));
+    }
   };
 
 
@@ -678,16 +758,53 @@ const App: React.FC = () => {
     setGameState(prev => prev ? { ...prev, turnState: 'riichi_declaring' } : null);
   };
 
-  const handleNaki = (action: 'ron' | 'pon' | 'chi' | 'kan' | 'skip', selectedChiCombo?: TileType[]) => {
-    if (!gameState || !gameState.pendingAction) return;
+  const handleNaki = (action: 'ron' | 'pon' | 'chi' | 'kan' | 'skip', selectedChiCombo?: TileType[], actorIndex: number = 0) => {
+    if (!gameState) return;
+    // Note: pendingAction might be null for AI calls, so rely on pendingCalls if available or specific args.
 
     if (action === 'skip') {
       setChiCandidates(null);
+
+      // If Human actions skipped, check if AI wants to act
+      // Use existing resolver or inline logic?
+      // Inline logic for simplicity:
+      // Find best AI action from pendingCalls
+      const calls = gameState.pendingCalls || {};
+      let bestAI: { action: 'ron' | 'pon' | 'kan' | 'chi', idx: number } | null = null;
+
+      // 1. Ron
+      const rons = Object.values(calls).filter(c => c.canRon && c.actorIndex !== 0);
+      if (rons.length > 0) {
+        // Simple Atamahane: Closest to discarder
+        // For now take first found
+        bestAI = { action: 'ron', idx: rons[0].actorIndex };
+      } else {
+        // 2. Pon (AI)
+        const pons = Object.values(calls).filter(c => (c.canPon || c.canKan) && c.actorIndex !== 0);
+        if (pons.length > 0) {
+          bestAI = { action: pons[0].canKan ? 'kan' : 'pon', idx: pons[0].actorIndex };
+        } else {
+          // 3. Chi (AI - Low priority, usually only Left)
+          const chis = Object.values(calls).filter(c => c.canChi && c.actorIndex !== 0);
+          if (chis.length > 0) {
+            bestAI = { action: 'chi', idx: chis[0].actorIndex };
+          }
+        }
+      }
+
+      if (bestAI) {
+        // Recursively call for AI
+        handleNaki(bestAI.action, undefined, bestAI.idx);
+        return;
+      }
+
+      // No AI action, proceed to draw
       setGameState(prev => {
         if (!prev) return null;
 
         let nextPlayers = [...prev.players];
-        if (prev.pendingAction?.canRon) {
+        // Handle Furiten for missed Ron
+        if (prev.pendingCalls?.[0]?.canRon) {
           const me = { ...nextPlayers[0] };
           me.isTemporaryFuriten = true;
           if (me.isRiichi) {
@@ -700,7 +817,8 @@ const App: React.FC = () => {
           ...prev,
           players: nextPlayers,
           turnState: 'drawing',
-          pendingAction: null
+          pendingAction: null,
+          pendingCalls: undefined
         });
       });
       return;
@@ -708,7 +826,7 @@ const App: React.FC = () => {
 
     if (action === 'pon') {
       const discard = gameState.lastDiscardedTile!;
-      const hand = gameState.players[0].hand;
+      const hand = gameState.players[actorIndex].hand;
       // Find 2 matching tiles
       const matchTiles = hand.filter(t => t.suit === discard.suit && t.value === discard.value).slice(0, 2);
 
@@ -722,16 +840,14 @@ const App: React.FC = () => {
       // Update User
       // Clear Ippatsu for ALL players on any call
       const newPlayers = gameState.players.map(p => ({ ...p, isIppatsuEligible: false }));
-      const me = { ...newPlayers[0] };
+      const me = { ...newPlayers[actorIndex] };
       me.hand = remainingHand;
       me.melds = [...me.melds, { type: 'pon', tiles: meldTiles }];
-      newPlayers[0] = me;
+      newPlayers[actorIndex] = me;
 
       // Remove from discarder
       const discarderIdx = gameState.currentPlayerIndex;
       const discarder = { ...newPlayers[discarderIdx] };
-      // We only visually remove if we want to. For now, logic-wise it's fine.
-      // Ideally we pop it from their discards to show it moved.
       discarder.discards = discarder.discards.slice(0, -1);
       newPlayers[discarderIdx] = discarder;
 
@@ -740,16 +856,17 @@ const App: React.FC = () => {
         return {
           ...prev,
           players: newPlayers,
-          currentPlayerIndex: 0, // It becomes my turn
-          turnState: 'discarding', // I must discard now
+          currentPlayerIndex: actorIndex, // It becomes actor's turn
+          turnState: 'discarding', // Actor must discard now
           pendingAction: null,
+          pendingCalls: undefined, // Clear pending calls
           lastDiscardedTile: null,
           lastActionType: 'call'
         };
       });
     } else if (action === 'chi') {
       const discard = gameState.lastDiscardedTile!;
-      const hand = gameState.players[0].hand;
+      const hand = gameState.players[actorIndex].hand;
 
       // If combo provided (secondary call), use it.
       if (selectedChiCombo) {
@@ -760,10 +877,19 @@ const App: React.FC = () => {
         const remainingHand = hand.filter(t => !matchTiles.some(m => m.id === t.id));
 
         const newPlayers = gameState.players.map(p => ({ ...p, isIppatsuEligible: false }));
-        newPlayers[0] = { ...newPlayers[0], hand: remainingHand, melds: [...newPlayers[0].melds, { type: 'chi', tiles: meldTiles }] };
+        newPlayers[actorIndex] = { ...newPlayers[actorIndex], hand: remainingHand, melds: [...newPlayers[actorIndex].melds, { type: 'chi', tiles: meldTiles }] };
         const discarderIdx = gameState.currentPlayerIndex;
         newPlayers[discarderIdx].discards = newPlayers[discarderIdx].discards.slice(0, -1);
-        setGameState(prev => prev ? { ...prev, players: newPlayers, currentPlayerIndex: 0, turnState: 'discarding', pendingAction: null, lastDiscardedTile: null, lastActionType: 'call' } : null);
+        setGameState(prev => prev ? {
+          ...prev,
+          players: newPlayers,
+          currentPlayerIndex: actorIndex,
+          turnState: 'discarding',
+          pendingAction: null,
+          pendingCalls: undefined,
+          lastDiscardedTile: null,
+          lastActionType: 'call'
+        } : null);
         return;
       }
 
@@ -773,15 +899,20 @@ const App: React.FC = () => {
 
       if (combos.length === 1) {
         // Auto-select if only 1
-        handleNaki('chi', combos[0]);
+        handleNaki('chi', combos[0], actorIndex);
       } else {
-        // Show selection UI
-        setChiCandidates(combos);
+        // Show selection UI only if Human
+        if (actorIndex === 0) {
+          setChiCandidates(combos);
+        } else {
+          // AI auto-picks first combo
+          handleNaki('chi', combos[0], actorIndex);
+        }
       }
 
     } else if (action === 'kan') {
       const discard = gameState.lastDiscardedTile!;
-      const hand = gameState.players[0].hand;
+      const hand = gameState.players[actorIndex].hand;
       const matchTiles = hand.filter(t => t.suit === discard.suit && t.value === discard.value);
       if (matchTiles.length < 3) return;
 
@@ -805,10 +936,10 @@ const App: React.FC = () => {
       // Daiminkan counts as open meld.
       // Clear Ippatsu for ALL players on any call
       const newPlayers = gameState.players.map(p => ({ ...p, isIppatsuEligible: false }));
-      const me = { ...newPlayers[0] };
+      const me = { ...newPlayers[actorIndex] };
       me.hand = [...remainingHand, rinshanTile];
       me.melds = [...me.melds, { type: 'kan', tiles: meldTiles }];
-      newPlayers[0] = me;
+      newPlayers[actorIndex] = me;
 
       // Remove from Discarder (visually, logic already processed discard)
       const discarderIdx = gameState.currentPlayerIndex;
@@ -818,9 +949,10 @@ const App: React.FC = () => {
         ...prev,
         wall: newWall,
         players: newPlayers,
-        currentPlayerIndex: 0, // My turn
+        currentPlayerIndex: actorIndex, // My turn
         turnState: 'discarding',
         pendingAction: null,
+        pendingCalls: undefined,
         lastDiscardedTile: null,
         lastActionType: 'draw',
         isRinshanReplacement: true,
@@ -831,14 +963,16 @@ const App: React.FC = () => {
       // Recursive Check
       const ankans = getAnkanCandidates(me.hand);
       const kakans = getKakanCandidates(me.hand, me.melds);
-      if (ankans.length > 0 || kakans.length > 0) {
-        setKanCandidates([...ankans, ...kakans]);
-      } else {
-        setKanCandidates(null);
+      if (actorIndex === 0) { // Only set candidates for Human
+        if (ankans.length > 0 || kakans.length > 0) {
+          setKanCandidates([...ankans, ...kakans]);
+        } else {
+          setKanCandidates(null);
+        }
       }
     } else if (action === 'ron') {
       soundManager.playWin();
-      const winner = gameState.players[0];
+      const winner = gameState.players[actorIndex];
       // Combine hand + melds tiles (flattened) + valid winner tile for structure check
       // NOTE: getWinningStructure expects 14 tiles.
       // If we have melds, we must include them to make 14.
@@ -895,7 +1029,7 @@ const App: React.FC = () => {
         fu,
         winner.isDealer, // isDealer
         true, // isRon
-        0, // Winner (Human)
+        actorIndex, // Winner Index
         loserIndex,
         gameState.honba,
         gameState.players.findIndex(p => p.isDealer)

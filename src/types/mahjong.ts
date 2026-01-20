@@ -83,6 +83,7 @@ export interface GameState {
   doraIndicators: Tile[];
   uraDoraIndicators: Tile[];
   pendingAction: PendingAction | null;
+  pendingCalls?: { [playerIndex: number]: PendingAction }; // Track ALL potential calls
   lastActionType?: 'draw' | 'discard' | 'call';
   isRinshanReplacement?: boolean;
   isDebugMode: boolean;
