@@ -86,5 +86,11 @@ export interface GameState {
   pendingCalls?: { [playerIndex: number]: PendingAction }; // Track ALL potential calls
   lastActionType?: 'draw' | 'discard' | 'call';
   isRinshanReplacement?: boolean;
+  pendingKanExecution?: { // Store suspended Kan action during Chankan check
+    actorIndex: number;
+    tile: Tile; // The added tile
+    matchMelds: Meld[]; // Only used for Kakan? Or just store necessary info to resume
+    candidates: Tile[]; // Tiles to form Kan
+  };
   isDebugMode: boolean;
 }

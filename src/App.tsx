@@ -674,6 +674,56 @@ const App: React.FC = () => {
     const me = gameState.players[0];
     const isKakan = me.melds.some(m => m.type === 'pon' && m.tiles[0].value === tile.value && m.tiles[0].suit === tile.suit);
 
+    // Chankan Check (Robbing the Kan) - Only for Kakan (Added Kan)
+    // Strictly, Ankan can be robbed for Kokushi Musou, but we skip that for now.
+    if (isKakan) {
+      // Check if any other player can Ron this tile
+      const pendingCalls: { [key: number]: any } = {};
+      let hasChankan = false;
+
+      gameState.players.forEach((p, idx) => {
+        if (idx === 0) return; // Skip self
+        // Check Ron (no Furiten checks? Chankan usually bypasses some, but normal Furiten applies)
+        // Assuming standard canRon checks for now.
+        if (canRon(p.hand, tile, p.melds, p.discards, p.isTemporaryFuriten, p.isRiichiFuriten)) {
+          pendingCalls[idx] = {
+            canRon: true,
+            canPon: false,
+            canKan: false,
+            canChi: false,
+            actorIndex: idx
+          };
+          hasChankan = true;
+        }
+      });
+
+      if (hasChankan) {
+        // Suspend Kan, Trigger Interrupt
+        setGameState(prev => prev ? {
+          ...prev,
+          lastDiscardedTile: tile, // Treat as discard for Ron
+          turnState: 'interrupt_check',
+          pendingCalls,
+          pendingAction: null, // Human cannot interrupt own Kan
+          pendingKanExecution: {
+            actorIndex: 0,
+            tile,
+            matchMelds: [], // Not needed for Kakan re-calc
+            candidates: [] // Not needed
+          }
+        } : null);
+        return;
+      }
+    }
+
+    // Execute Kan (Immediate)
+    executeKan(tile, isKakan);
+  };
+
+  const executeKan = (tile: TileType, isKakan: boolean) => {
+    if (!gameState) return;
+    const me = gameState.players[0]; // Assuming self kan is always P0 for now
+
     let newMelds = [...me.melds];
     let newHand = [...me.hand];
 
@@ -695,19 +745,13 @@ const App: React.FC = () => {
     const newWall = [...gameState.wall];
     const rinshanTile = newWall.pop();
 
-    // Kan Dora Logic (Immediate flip for Ankan, or usually immediate for all in modern rules?
-    // Standard: Ankan = Immediate flip. Daiminkan/Kakan = Flip after discard (or immediate depending on rule).
-    // Let's implement IMMEDIATE flip for all for simplicity and excitement (often used in casual/online).
-    // Need to draw 2 tiles from wall for New Dora Ind + New Ura Ind.
-    // Wait, strictly these come from Dead Wall.
-    // In our simplified wall, let's just take from `newWall` (which is the live wall).
-    // If not enough tiles?
-    if (newWall.length < 2) {
-      // Game might end or just don't flip?
-      // Usually dead wall is maintained.
-    }
-    const newDoraInd = newWall.shift();
-    const newUraInd = newWall.shift();
+    // Kan Dora Logic (Strict Wall - Non-consuming)
+    const kanCount = gameState.doraIndicators.length;
+    const doraIndIdx = newWall.length - (5 + 2 * kanCount);
+    const uraIndIdx = newWall.length - (6 + 2 * kanCount);
+
+    const newDoraInd = newWall[doraIndIdx];
+    const newUraInd = newWall[uraIndIdx];
 
     if (!rinshanTile) {
       setGameState(prev => prev ? { ...prev, gameStatus: 'ended' } : null);
@@ -715,16 +759,21 @@ const App: React.FC = () => {
     }
 
     const newPlayers = [...gameState.players];
-    const newMe = { ...me, hand: [...newHand, rinshanTile], melds: newMelds };
+    const newMe = { ...me, hand: [...newHand, rinshanTile], melds: newMelds, isIppatsuEligible: false }; // Clear Ippatsu
     newPlayers[0] = newMe;
+
+    // Clear Ippatsu for others too
+    const finalPlayers = newPlayers.map(p => ({ ...p, isIppatsuEligible: false }));
 
     setGameState(prev => prev ? {
       ...prev,
       wall: newWall,
-      players: newPlayers,
+      players: finalPlayers,
       turnState: 'discarding',
       lastActionType: 'draw',
+      lastDiscardedTile: null, // Clear if it was set for Chankan
       isRinshanReplacement: true,
+      pendingKanExecution: undefined, // Clear suspension
       doraIndicators: newDoraInd ? [...prev.doraIndicators, newDoraInd] : prev.doraIndicators,
       uraDoraIndicators: newUraInd ? [...prev.uraDoraIndicators, newUraInd] : prev.uraDoraIndicators
     } : null);
@@ -772,6 +821,13 @@ const App: React.FC = () => {
 
     if (action === 'skip') {
       setChiCandidates(null);
+
+      // Chankan Resume Check
+      if (gameState.pendingKanExecution) {
+        // No one declared Ron on the Added Kan. Resume execution.
+        executeKan(gameState.pendingKanExecution.tile, true);
+        return;
+      }
 
       // If Human actions skipped, check if AI wants to act
       // Use existing resolver or inline logic?
@@ -1028,7 +1084,7 @@ const App: React.FC = () => {
         gameState.wall.length <= 14, // isHoutei (Strict Wall: 14 tiles left)
         false, // isTenhou
         false, // isChiihou
-        false // isChankan
+        !!gameState.pendingKanExecution // isChankan (If we are robbing a suspended Kan)
       );
 
       const han = yakuList.reduce((sum, y) => sum + y.han, 0);
