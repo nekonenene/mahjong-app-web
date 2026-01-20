@@ -95,8 +95,13 @@ const App: React.FC = () => {
     players[0].hand = [...players[0].hand, currentWall.shift()!];
 
     // Draw Dora Indicator (after dealing)
-    const doraIndicator = currentWall.shift()!;
-    // Note: Technically drawn from Dead Wall (end of wall), but simplified here.
+    // Strict Dead Wall Override: Do NOT remove Dora/Ura from wall array.
+    // They reside in the Dead Wall (last 14 tiles).
+    // Dora 1 is 5th from end. Ura 1 is 6th from end.
+    const doraIndIdx = currentWall.length - 5;
+    const uraIndIdx = currentWall.length - 6;
+    const doraIndicator = currentWall[doraIndIdx];
+    const uraDoraIndicator = currentWall[uraIndIdx];
 
     setGameState({
       wall: currentWall,
@@ -118,7 +123,7 @@ const App: React.FC = () => {
       riichiSticks: 0,
       turnState: 'discarding',
       doraIndicators: [doraIndicator],
-      uraDoraIndicators: [currentWall.shift()!], // Consume for Ura
+      uraDoraIndicators: [uraDoraIndicator],
       pendingAction: null,
       lastActionType: 'draw',
       isDebugMode: debug
@@ -216,8 +221,10 @@ const App: React.FC = () => {
     newPlayers[nextLogic.dealerIndex].hand = [...newPlayers[nextLogic.dealerIndex].hand, currentWall.shift()!];
 
     // Dora
-    const doraIndicator = currentWall.shift()!;
-    const uraDoraIndicator = currentWall.shift()!; // Simulate Dead Wall: Ura is under Dora
+    const doraIndIdx = currentWall.length - 5;
+    const uraIndIdx = currentWall.length - 6;
+    const doraIndicator = currentWall[doraIndIdx];
+    const uraDoraIndicator = currentWall[uraIndIdx];
 
     setGameState({
       ...gameState,
@@ -362,7 +369,8 @@ const App: React.FC = () => {
     const nextPlayerIndex = (state.currentPlayerIndex + 1) % 4;
 
     // Draw for next player
-    if (state.wall.length === 0) {
+    // Strict Dead Wall: Game ends when 14 tiles remain (Dead wall).
+    if (state.wall.length <= 14) {
       // RYUUKYOKU (Draw) Logic
       // 1. Check Tenpai for all
       const tenpaiStatus = state.players.map(p => {
@@ -603,7 +611,7 @@ const App: React.FC = () => {
         true, // isTsumo
         !!(gameState.players[0].isRiichi && gameState.players[0].isIppatsuEligible), // isIppatsu
         !!gameState.isRinshanReplacement, // isRinshan
-        gameState.wall.length === 0, // isHaitei
+        gameState.wall.length <= 14, // isHaitei (Strict Wall)
         false, // isHoutei
         isTenhou,
         isChiihou,
@@ -924,8 +932,21 @@ const App: React.FC = () => {
       const rinshanTile = newWall.pop();
 
       // Kan Dora Logic (Immediate)
-      const newDoraInd = newWall.shift();
-      const newUraInd = newWall.shift();
+      // Strict Dead Wall: Pick from Tail (offset by kanCount).
+      const kanCount = gameState.doraIndicators.length;
+      // Dora 1=L-5. Kan 1 adds Dora 2 at L-7.
+      // logic: wall.length already reduced by 1 (Rinshan).
+      // So indices shift.
+      // L_new = L_old - 1.
+      // Target Old-7 = New-6.
+      // Formula: length - (5 + 2*kanCount) ?
+      // if kanCount=1. 5+2=7. length-7.
+      // Checks out.
+      const doraIndIdx = newWall.length - (5 + 2 * kanCount);
+      const uraIndIdx = newWall.length - (6 + 2 * kanCount);
+
+      const newDoraInd = newWall[doraIndIdx];
+      const newUraInd = newWall[uraIndIdx];
 
       if (!rinshanTile) {
         setGameState(prev => prev ? { ...prev, gameStatus: 'ended' } : null);
@@ -1004,7 +1025,7 @@ const App: React.FC = () => {
         !!(winner.isRiichi && winner.isIppatsuEligible), // isIppatsu
         false, // isRinshan
         false, // isHaitei
-        gameState.wall.length === 0, // isHoutei
+        gameState.wall.length <= 14, // isHoutei (Strict Wall: 14 tiles left)
         false, // isTenhou
         false, // isChiihou
         false // isChankan
