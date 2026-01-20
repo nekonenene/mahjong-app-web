@@ -22,7 +22,7 @@ export interface HandStructure {
 
 // Game State Types
 
-export type GameMode = 'easy' | 'normal' | 'hard';
+export type GameMode = 'east' | 'south';
 
 export interface Player {
   id: string;
