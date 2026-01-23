@@ -34,7 +34,8 @@ export const evaluateYaku = (
   isChankan: boolean
 ): YakuResult[] => {
   const yakuList: YakuResult[] = [];
-  const isOpenHand = melds.length > 0;
+  // Ankan does not open the hand.
+  const isOpenHand = melds.some(m => m.type !== 'ankan');
 
   // --- YAKUMAN CHECKS ---
   const yakumanList: YakuResult[] = [];
@@ -156,7 +157,8 @@ export const evaluateYaku = (
     let dragonTriplets = 0;
 
     allSets.forEach((set: Tile[]) => {
-      if (set.length === 3 && set[0].value === set[1].value) { // Triplet
+      // Triplet OR Kan (length 3 or 4). Sequence has length 3 but diff val.
+      if (set.length >= 3 && set[0].value === set[1].value) { // Triplet
         const t = set[0];
         if (t.suit === 'dragon') {
           dragonTriplets++;
