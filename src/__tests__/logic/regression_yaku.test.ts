@@ -58,6 +58,32 @@ describe('Logic Regression Tests', () => {
 
     const canWin = canRon(hand, discardTile, melds, discards);
     expect(canWin).toBe(true);
+
+    // CRITICAL: canRon only checks structure. We must also verify Yaku exists.
+    // The bug was that White Kan (4 tiles) was ignored by Yakuhai logic.
+    // So we invoke evaluateYaku manually to verify the fix.
+
+    const { getWinningStructure } = require('../../logic/engine');
+    const { evaluateYaku } = require('../../logic/yaku');
+
+    // Correct usage: pass hand+winTile and melds separately
+    const tilesForStruct = [...hand, discardTile];
+    const struct = getWinningStructure(tilesForStruct.sort((a: any, b: any) => {
+      if (a.suit !== b.suit) return a.suit.localeCompare(b.suit);
+      return a.value - b.value;
+    }), melds);
+
+    // Mock situational flags
+    const yakuList: any[] = evaluateYaku(
+      hand, melds, discardTile, true, false,
+      1, 1, [], [], struct,
+      false, false, false, false, false, false, false, false, false, false
+    );
+
+    // Must find "White (Haku)" or similar ID
+    const hasWhite = yakuList.some((y: any) => y.name.includes('White') || y.name.includes('白') || y.name.includes('Haku'));
+    expect(hasWhite).toBe(true);
+    expect(yakuList.length).toBeGreaterThan(0);
   });
 
   test('Regression: Open Kan also counts for Yakuhai', () => {
