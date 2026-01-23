@@ -72,4 +72,10 @@ describe('リーチ可否 (canRiichi) 判定ロジック', () => {
     const hand = createHand("112233445566m1p");
     expect(canRiichi(hand, [], 25000)).toBe(true);
   });
+
+  test('ユーザー報告の手牌 (234m 456p 223789s 東東) - リーチ可能', () => {
+    // 234m 456p 223789s 11z (East)
+    const hand = createHand("234m456p223789s11z");
+    expect(canRiichi(hand, [], 25000)).toBe(true);
+  });
 });
