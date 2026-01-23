@@ -18,9 +18,14 @@ const App: React.FC = () => {
   const [callNotification, setCallNotification] = useState<{ playerIndex: number, type: string } | null>(null);
   const [isMuted, setIsMuted] = useState(false);
 
+  // Lock to prevent double-execution of CPU turn (Race Condition Fix)
+  const cpuTurnScheduledRef = React.useRef(false);
+
   // AI Interrupt Resolver
   useEffect(() => {
     if (gameState?.turnState === 'interrupt_check') {
+      // Release lock if we entered interrupt check
+      cpuTurnScheduledRef.current = false;
       const calls = gameState.pendingCalls || {};
       // If human has no action (or we are just waiting), AND there are AI calls?
       // Wait, if Human has action, we WAIT.
@@ -306,16 +311,28 @@ const App: React.FC = () => {
     if (!gameState || gameState.gameStatus !== 'playing') return;
 
     if (gameState.currentPlayerIndex !== 0 && gameState.turnState === 'discarding') {
+      if (cpuTurnScheduledRef.current) return; // Prevent double schedule
+
+      cpuTurnScheduledRef.current = true;
       const timer = setTimeout(() => {
         handleCpuTurn();
+        // Lock remains true until state changes (effect cleanup or explicit reset)
       }, 700);
-      return () => clearTimeout(timer);
+      return () => {
+        clearTimeout(timer);
+        cpuTurnScheduledRef.current = false; // Reset lock on cleanup/unmount
+      };
+    } else {
+      // Ensure lock is reset if state is not discarding (e.g. invalid state transition)
+      cpuTurnScheduledRef.current = false;
     }
   }, [gameState?.currentPlayerIndex, gameState?.gameStatus, gameState?.turnState]);
 
   const handleCpuTurn = () => {
     setGameState(prev => {
       if (!prev) return null;
+      // Guard: Ensure we are still in discarding state
+      if (prev.turnState !== 'discarding') return prev;
 
       const cpuIndex = prev.currentPlayerIndex;
       const player = prev.players[cpuIndex];
@@ -355,28 +372,34 @@ const App: React.FC = () => {
           );
 
           const hasYaku = yakuList.some(y => y.name !== 'Dora');
-          if (!hasYaku) canRonVal = false;
+          if (!hasYaku) {
+            canRonVal = false;
+          }
         } else {
           canRonVal = false;
         }
       }
 
       // Chi only possible if discarder is Player 4 (Left of Player 0)
+      // Note: cpuIndex is 0-3. Player 4 is not correct index. Left of P0 is P3 (id 3).
+      // cpuIndex === 3 is Correct.
       const canChiVal = !isRiichi && (cpuIndex === 3) && canChi(humanHand, discardTile);
 
       if (canPonVal || canKanVal || canRonVal || canChiVal) {
+        const humanAction = {
+          canPon: canPonVal,
+          canKan: canKanVal,
+          canChi: canChiVal,
+          canRon: canRonVal,
+          actorIndex: 0 // Human
+        };
         return {
           ...prev,
           players: newPlayers,
           lastDiscardedTile: discardTile,
           turnState: 'interrupt_check',
-          pendingAction: {
-            canPon: canPonVal,
-            canKan: canKanVal,
-            canChi: canChiVal,
-            canRon: canRonVal,
-            actorIndex: 0 // Human
-          }
+          pendingAction: humanAction,
+          pendingCalls: { 0: humanAction }
         };
       }
 
@@ -498,7 +521,8 @@ const App: React.FC = () => {
       players: newPlayers,
       currentPlayerIndex: nextPlayerIndex,
       turnState: 'discarding', // After draw, it's discarding phase
-      lastActionType: 'draw'
+      lastActionType: 'draw',
+      pendingAction: null
     };
   };
 
@@ -1558,122 +1582,122 @@ const App: React.FC = () => {
             )
           })}
           {/* Win Button */}
-          <AnimatePresence>
-            {gameState.currentPlayerIndex === 0 && !gameState.players[0].isRiichi && canRiichi(gameState.players[0].hand, gameState.players[0].melds, gameState.players[0].score) && gameState.turnState === 'discarding' && (
+          {/* Render Melds (Right side of hand) */}
+          <div style={{ position: 'absolute', right: -20, bottom: 0, display: 'flex', gap: 10, transform: 'translateX(100%)' }}>
+            {gameState.players[0].melds.map((meld, i) => (
+              <div key={i} style={{ display: 'flex', gap: 2, background: 'rgba(0,0,0,0.3)', padding: 5, borderRadius: 4 }}>
+                {meld.tiles.map(t => <div key={t.id} style={{ transform: 'scale(0.8)', transformOrigin: 'bottom' }}><Tile tile={t} isDora={isDoraTile(t, gameState.doraIndicators)} /></div>)}
+              </div>
+            ))}
+          </div>        </div>
+
+        {/* Action Buttons Overlay (Moved out of hand-container to prevent clipping) */}
+        <AnimatePresence>
+          {gameState.currentPlayerIndex === 0 && !gameState.players[0].isRiichi && canRiichi(gameState.players[0].hand, gameState.players[0].melds, gameState.players[0].score) && gameState.turnState === 'discarding' && (
+            <button
+              onClick={handleRiichi}
+              style={{
+                position: 'absolute', bottom: 160, left: '50%', transform: 'translateX(-50%)',
+                background: '#e91e63', color: 'white', border: '2px solid #fff',
+                padding: '5px 20px', borderRadius: 20, fontSize: '1.2rem', fontWeight: 'bold', cursor: 'pointer',
+                boxShadow: '0 0 10px rgba(233, 30, 99, 0.6)'
+              }}
+            >
+              RIICHI
+            </button>
+          )}
+
+          {gameState.currentPlayerIndex === 0 && gameState.turnState === 'riichi_declaring' && (
+            <div style={{ position: 'absolute', bottom: 200, left: '50%', transform: 'translateX(-50%)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10, zIndex: 50 }}>
+              <div style={{ background: 'rgba(0,0,0,0.8)', padding: '5px 10px', borderRadius: 4, color: '#fff', fontSize: '0.9rem' }}>
+                Select tile to discard
+              </div>
               <button
-                onClick={handleRiichi}
+                onClick={() => setGameState(prev => prev ? { ...prev, turnState: 'discarding' } : null)}
                 style={{
-                  position: 'absolute', top: -140, left: '50%', transform: 'translateX(-50%)',
-                  background: '#e91e63', color: 'white', border: '2px solid #fff',
+                  background: '#9e9e9e', color: 'white', border: '2px solid #fff',
                   padding: '5px 20px', borderRadius: 20, fontSize: '1.2rem', fontWeight: 'bold', cursor: 'pointer',
-                  boxShadow: '0 0 10px rgba(233, 30, 99, 0.6)'
+                  boxShadow: '0 0 10px rgba(0,0,0,0.5)'
                 }}
               >
-                RIICHI
+                CANCEL
               </button>
-            )}
-
-            {gameState.currentPlayerIndex === 0 && gameState.turnState === 'riichi_declaring' && (
-              <div style={{ position: 'absolute', top: -180, left: '50%', transform: 'translateX(-50%)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10, zIndex: 50 }}>
-                <div style={{ background: 'rgba(0,0,0,0.8)', padding: '5px 10px', borderRadius: 4, color: '#fff', fontSize: '0.9rem' }}>
-                  Select tile to discard
-                </div>
-                <button
-                  onClick={() => setGameState(prev => prev ? { ...prev, turnState: 'discarding' } : null)}
-                  style={{
-                    background: '#9e9e9e', color: 'white', border: '2px solid #fff',
-                    padding: '5px 20px', borderRadius: 20, fontSize: '1.2rem', fontWeight: 'bold', cursor: 'pointer',
-                    boxShadow: '0 0 10px rgba(0,0,0,0.5)'
-                  }}
-                >
-                  CANCEL
-                </button>
-              </div>
-            )}
-
-            {gameState.currentPlayerIndex === 0 && gameState.lastActionType !== 'call' && checkWin(gameState.players[0].hand, gameState.players[0].melds) && (
-              <motion.button
-                initial={{ scale: 0, opacity: 0 }}
-                animate={{ scale: 1, opacity: 1 }}
-                exit={{ scale: 0, opacity: 0 }}
-                whileHover={{ scale: 1.1 }}
-                whileTap={{ scale: 0.9 }}
-                onClick={handleTsumo}
-                style={{
-                  position: 'absolute', top: -80, right: 0,
-                  background: 'linear-gradient(45deg, #d32f2f, #ff5252)',
-                  color: 'white', border: '2px solid #fff',
-                  padding: '10px 40px', borderRadius: 50, fontSize: '1.8rem',
-                  fontWeight: '900', cursor: 'pointer',
-                  boxShadow: '0 0 20px rgba(255, 82, 82, 0.6)',
-                  zIndex: 20,
-                  textTransform: 'uppercase',
-                  fontStyle: 'italic'
-                }}
-              >
-                Tsumo!
-              </motion.button>
-            )}
-
-            {/* Render Melds (Right side of hand) */}
-            <div style={{ position: 'absolute', right: -20, bottom: 0, display: 'flex', gap: 10, transform: 'translateX(100%)' }}>
-              {gameState.players[0].melds.map((meld, i) => (
-                <div key={i} style={{ display: 'flex', gap: 2, background: 'rgba(0,0,0,0.3)', padding: 5, borderRadius: 4 }}>
-                  {meld.tiles.map(t => <div key={t.id} style={{ transform: 'scale(0.8)', transformOrigin: 'bottom' }}><Tile tile={t} isDora={isDoraTile(t, gameState.doraIndicators)} /></div>)}
-                </div>
-              ))}
             </div>
+          )}
 
-            {/* Self Kan Buttons */}
-            {gameState.currentPlayerIndex === 0 && kanCandidates && kanCandidates.length > 0 && (
-              <div style={{ position: 'absolute', top: -140, right: 180, display: 'flex', gap: 10, zIndex: 100 }}>
-                {kanCandidates.map((tile, i) => (
-                  <button
-                    key={i}
-                    className="naki-btn"
-                    onClick={() => handleSelfKan(tile)}
-                    style={{ background: '#673ab7' }}
-                  >
-                    KAN
-                  </button>
-                ))}
-                <button className="naki-btn skip" onClick={() => setKanCandidates(null)}>Skip</button>
-              </div>
-            )}
+          {gameState.currentPlayerIndex === 0 && gameState.lastActionType !== 'call' && checkWin(gameState.players[0].hand, gameState.players[0].melds) && (
+            <motion.button
+              initial={{ scale: 0, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0, opacity: 0 }}
+              whileHover={{ scale: 1.1 }}
+              whileTap={{ scale: 0.9 }}
+              onClick={handleTsumo}
+              style={{
+                position: 'absolute', bottom: 140, right: '20%',
+                background: 'linear-gradient(45deg, #d32f2f, #ff5252)',
+                color: 'white', border: '2px solid #fff',
+                padding: '10px 40px', borderRadius: 50, fontSize: '1.8rem',
+                fontWeight: '900', cursor: 'pointer',
+                boxShadow: '0 0 20px rgba(255, 82, 82, 0.6)',
+                zIndex: 20,
+                textTransform: 'uppercase',
+                fontStyle: 'italic'
+              }}
+            >
+              Tsumo!
+            </motion.button>
+          )}
 
-            {/* Naki / Ron Buttons */}
-            {gameState.turnState === 'interrupt_check' && gameState.pendingAction?.actorIndex === 0 && (
-              <div style={{ position: 'absolute', top: -80, left: '50%', transform: 'translateX(-50%)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10, zIndex: 100 }}>
-                {chiCandidates ? (
-                  <div style={{ display: 'flex', gap: 10 }}>
-                    {chiCandidates.map((combo, i) => (
-                      <button key={i} className="naki-btn" onClick={() => handleNaki('chi', combo)}>
-                        {combo[0].value}-{combo[1].value}
-                      </button>
-                    ))}
-                    <button className="naki-btn skip" onClick={() => setChiCandidates(null)}>Back</button>
-                  </div>
-                ) : (
-                  <div style={{ display: 'flex', gap: 10 }}>
-                    {gameState.pendingAction.canRon && (
-                      <button className="naki-btn ron" onClick={() => handleNaki('ron')}>RON</button>
-                    )}
-                    {gameState.pendingAction.canPon && (
-                      <button className="naki-btn" onClick={() => handleNaki('pon')}>PON</button>
-                    )}
-                    {gameState.pendingAction.canChi && (
-                      <button className="naki-btn" onClick={() => handleNaki('chi')}>CHI</button>
-                    )}
-                    {gameState.pendingAction.canKan && (
-                      <button className="naki-btn" onClick={() => handleNaki('kan')}>KAN</button>
-                    )}
-                    <button className="naki-btn skip" onClick={() => handleNaki('skip')}>SKIP</button>
-                  </div>
-                )}
-              </div>
-            )}
-          </AnimatePresence>
-        </div>
+          {/* Self Kan Buttons */}
+          {gameState.currentPlayerIndex === 0 && kanCandidates && kanCandidates.length > 0 && (
+            <div style={{ position: 'absolute', bottom: 180, right: 180, display: 'flex', gap: 10, zIndex: 100 }}>
+              {kanCandidates.map((tile, i) => (
+                <button
+                  key={i}
+                  className="naki-btn"
+                  onClick={() => handleSelfKan(tile)}
+                  style={{ background: '#673ab7' }}
+                >
+                  KAN
+                </button>
+              ))}
+              <button className="naki-btn skip" onClick={() => setKanCandidates(null)}>Skip</button>
+            </div>
+          )}
+
+          {/* Naki / Ron Buttons */}
+          {gameState.turnState === 'interrupt_check' && gameState.pendingAction?.actorIndex === 0 && (
+            <div style={{ position: 'absolute', bottom: 140, left: '50%', transform: 'translateX(-50%)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10, zIndex: 100 }}>
+              {chiCandidates ? (
+                <div style={{ display: 'flex', gap: 10 }}>
+                  {chiCandidates.map((combo, i) => (
+                    <button key={i} className="naki-btn" onClick={() => handleNaki('chi', combo)}>
+                      {combo[0].value}-{combo[1].value}
+                    </button>
+                  ))}
+                  <button className="naki-btn skip" onClick={() => setChiCandidates(null)}>Back</button>
+                </div>
+              ) : (
+                <div style={{ display: 'flex', gap: 10 }}>
+                  {gameState.pendingAction.canRon && (
+                    <button className="naki-btn ron" onClick={() => handleNaki('ron')}>RON</button>
+                  )}
+                  {gameState.pendingAction.canPon && (
+                    <button className="naki-btn" onClick={() => handleNaki('pon')}>PON</button>
+                  )}
+                  {gameState.pendingAction.canChi && (
+                    <button className="naki-btn" onClick={() => handleNaki('chi')}>CHI</button>
+                  )}
+                  {gameState.pendingAction.canKan && (
+                    <button className="naki-btn" onClick={() => handleNaki('kan')}>KAN</button>
+                  )}
+                  <button className="naki-btn skip" onClick={() => handleNaki('skip')}>SKIP</button>
+                </div>
+              )}
+            </div>
+          )}
+        </AnimatePresence>
 
         {/* Call Notifications */}
         <AnimatePresence>
